@@ -392,7 +392,7 @@ export class WaveShooterEngine {
     this.scene.add(this.camera);
 
     this.vmScene = new THREE.Scene();
-    this.vmCamera = new THREE.PerspectiveCamera(63, window.innerWidth / window.innerHeight, 0.04, 16);
+    this.vmCamera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.04, 16);
     this.vmScene.add(new THREE.HemisphereLight(0xdbe8f8, 0x705d45, 0.92));
     const vmDir = new THREE.DirectionalLight(0xfff1d8, 1.55);
     vmDir.position.set(0.95, 1.35, 0.85);
@@ -434,10 +434,10 @@ export class WaveShooterEngine {
     this.arena = buildWaveArena(this.scene, this.renderer, this.audio, this.assets.dtexImages, this.isSoftwareGl);
     this.raycastTargets = [...this.arena.solids];
 
-    // Setup viewmodel weapons (gunPivot rotates +Z-facing asset by PI -> -Z downrange) + Cryzen/CS2 anatomical arms
+    // Setup viewmodel weapons (gunPivot rotates +Z-facing asset by PI -> -Z downrange) + tactical arms
     this.vmGroup = new THREE.Group();
-    this.vmGroup.position.set(0.162, -0.182, -0.395);
-    this.vmGroup.rotation.y = -0.07;
+    this.vmGroup.position.set(0.118, -0.162, -0.460);
+    this.vmGroup.rotation.set(0.032, -0.152, -0.022);
     this.vmScene.add(this.vmGroup);
 
     this.vmFlashLight = new THREE.PointLight(0xffbe55, 0, 8, 2);
@@ -2972,7 +2972,7 @@ export class WaveShooterEngine {
     this.player.pitch += w.kick * 0.01 * (this.wState.zoom ? 0.35 : 1);
     this.player.pitch = Math.min(Math.PI / 2 - 0.01, this.player.pitch);
     this.wState.spreadAccum = Math.min(0.09, this.wState.spreadAccum + w.spread * 0.9);
-    this.vmGroup.position.z = -0.395 + w.kick * 1.4;
+    this.vmGroup.position.z = -0.460 + w.kick * 1.4;
     this.vmGroup.rotation.x = w.kick * 2.1;
     this.vmKick = Math.min(1, this.vmKick + 0.85);
     this.camShake = Math.min(0.35, this.camShake + w.kick * 1.6);
@@ -3323,7 +3323,7 @@ export class WaveShooterEngine {
     const targetFov = this.wState.zoom ? zoomFov : this.wState.baseFov + this.wState.fovAdd;
     this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 12);
     this.camera.updateProjectionMatrix();
-    this.vmCamera.fov = 63 + this.wState.fovAdd * 0.45;
+    this.vmCamera.fov = 64 + this.wState.fovAdd * 0.45;
     this.vmCamera.updateProjectionMatrix();
 
     this.vmGroup.visible = !(this.wState.zoom && !!w.zoom) && !this.grenadeThrow.active;
@@ -3440,10 +3440,10 @@ export class WaveShooterEngine {
         : 0;
     const drawDip = drawNorm > 0 ? Math.sin(drawNorm * Math.PI * 0.5) * 0.13 : 0;
 
-    // CS / Cryzen diagonal viewmodel framing + dedicated melee blade stance & slash sweep
-    const baseX = isMelee ? 0.125 : 0.162;
-    const baseY = isMelee ? -0.165 : -0.182;
-    const baseZ = isMelee ? -0.355 : -0.395;
+    // Approved first-person viewmodel framing + dedicated melee blade stance & slash sweep
+    const baseX = isMelee ? 0.125 : 0.118;
+    const baseY = isMelee ? -0.172 : -0.162;
+    const baseZ = isMelee ? -0.415 : -0.460;
 
     let slashPosX = 0;
     let slashPosY = 0;
@@ -3485,10 +3485,10 @@ export class WaveShooterEngine {
         : 0;
     const reloadRotZ =
       reloadNorm > 0 ? Math.sin(Math.min(1, reloadNorm / 0.95) * Math.PI) * 0.34 : 0;
-    const targetRotX = (isMelee ? 0.22 : 0.015) + inspEnvelope * 0.14 - drawNorm * 0.35 + reloadRotX + slashRotX;
-    const targetRotY = (isMelee ? 0.16 : -0.075) + inspEnvelope * 0.62 - sprintNorm * 0.12 + slashRotY;
+    const targetRotX = (isMelee ? 0.22 : 0.032) + inspEnvelope * 0.14 - drawNorm * 0.35 + reloadRotX + slashRotX;
+    const targetRotY = (isMelee ? 0.16 : -0.152) + inspEnvelope * 0.62 - sprintNorm * 0.12 + slashRotY;
     const targetRotZ =
-      (isMelee ? -0.42 : 0.025) +
+      (isMelee ? -0.42 : -0.022) +
       reloadRotZ +
       (inspectNorm > 0 ? Math.sin(inspectNorm * Math.PI * 2) * 0.18 : 0) +
       sprintNorm * 0.11 +
