@@ -118,7 +118,44 @@ function readSaveProfiles(): SaveProfile[] {
   return list.sort((a, b) => new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime());
 }
 
-export default function App() {
+class WaveErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || 'Ошибка инициализации интерфейса' };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="fixed inset-0 flex items-center justify-center bg-[#06090e] px-4 text-white">
+          <div className="w-full max-w-md border border-[#ffb340]/40 bg-[#0d141d] rounded-md p-6 text-center shadow-[0_0_50px_rgba(0,0,0,0.85)]">
+            <h1 className="text-2xl font-bold tracking-[6px] text-[#ffb340] mb-2">WAVE SHOOTER</h1>
+            <div className="text-sm text-[#ff8888] bg-[#2a0f12] border border-[#ff4444]/40 rounded p-3 mb-4">
+              {this.state.message}
+            </div>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-5 py-2.5 bg-[#ffb340] hover:bg-[#ffc466] text-[#0b1016] font-bold tracking-[2px] text-xs uppercase rounded cursor-pointer transition-colors"
+            >
+              Перезагрузить игру
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function WaveShooterApp() {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const radarRef = useRef<HTMLCanvasElement | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -128,6 +165,7 @@ export default function App() {
   const [loadPct, setLoadPct] = useState(0);
   const [loadLabel, setLoadLabel] = useState('Загрузка 3D-моделей и звуков...');
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [ready, setReady] = useState(false);
   const [contextLost, setContextLost] = useState(false);
 
@@ -201,6 +239,10 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     let engine: WaveShooterEngine | null = null;
+    setLoadError(null);
+    setReady(false);
+    setLoadPct(0);
+    setLoadLabel('Загрузка 3D-моделей и звуков...');
 
     loadWaveAssets((pct, label) => {
       if (cancelled) return;
@@ -209,6 +251,7 @@ export default function App() {
     })
       .then((assets) => {
         if (cancelled || !viewportRef.current) return;
+        viewportRef.current.innerHTML = '';
         engine = new WaveShooterEngine(
           viewportRef.current,
           assets,
@@ -287,7 +330,7 @@ export default function App() {
       engine?.dispose();
       engineRef.current = null;
     };
-  }, [persistCoins, showToast]);
+  }, [persistCoins, showToast, retryNonce]);
 
   // Keep radar canvas linked whenever HUD appears
   useEffect(() => {
@@ -839,8 +882,17 @@ export default function App() {
             </h1>
             <div className="text-xs tracking-[5px] text-[#7c8a99] mt-1 mb-6">CS-STYLE ARENA</div>
             {loadError ? (
-              <div className="text-sm text-[#ff8888] bg-[#2a0f12] border border-[#ff4444]/40 rounded p-3">
-                {loadError}
+              <div className="space-y-3">
+                <div className="text-sm text-[#ff8888] bg-[#2a0f12] border border-[#ff4444]/40 rounded p-3">
+                  {loadError}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRetryNonce((n) => n + 1)}
+                  className="px-5 py-2.5 bg-[#ffb340] hover:bg-[#ffc466] text-[#0b1016] font-bold tracking-[2px] text-xs uppercase rounded cursor-pointer transition-colors"
+                >
+                  Повторить загрузку
+                </button>
               </div>
             ) : (
               <>
@@ -1868,5 +1920,13 @@ export default function App() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <WaveErrorBoundary>
+      <WaveShooterApp />
+    </WaveErrorBoundary>
   );
 }

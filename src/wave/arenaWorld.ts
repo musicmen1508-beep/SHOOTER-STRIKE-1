@@ -607,9 +607,15 @@ export function buildWaveArena(
 
   const buildTexSet = (key: string, fallbackRgb: [number, number, number], roughness: number, metalness: number, bumpScale: number): TextureSet => {
     const img = dtexImages[key];
-    if (!img) return makeFallbackTextureSet(fallbackRgb[0], fallbackRgb[1], fallbackRgb[2], aniso);
-    const { colorMap, bumpMap, roughnessMap } = createSurfaceDetailMaps(img, aniso);
-    return { map: colorMap, bumpMap, roughnessMap, roughness, metalness, bumpScale };
+    if (!img || !img.complete || img.naturalWidth === 0) {
+      return makeFallbackTextureSet(fallbackRgb[0], fallbackRgb[1], fallbackRgb[2], aniso);
+    }
+    try {
+      const { colorMap, bumpMap, roughnessMap } = createSurfaceDetailMaps(img, aniso);
+      return { map: colorMap, bumpMap, roughnessMap, roughness, metalness, bumpScale };
+    } catch {
+      return makeFallbackTextureSet(fallbackRgb[0], fallbackRgb[1], fallbackRgb[2], aniso);
+    }
   };
 
   // Authentic Dust 2 Texture Palette (tuned bumpScale to eliminate grazing-angle shimmer)

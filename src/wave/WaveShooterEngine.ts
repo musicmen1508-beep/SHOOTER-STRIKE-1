@@ -63,6 +63,29 @@ function safePointerLock(el: HTMLElement | null) {
   }
 }
 
+function safeExitPointerLock() {
+  if (typeof document === 'undefined' || !document.pointerLockElement || !document.exitPointerLock) return;
+  try {
+    Promise.resolve(document.exitPointerLock() as unknown).catch(() => {});
+  } catch {
+    // ignore pointer lock exit restrictions
+  }
+}
+
+function createSafeWebGLRenderer(opts: THREE.WebGLRendererParameters): THREE.WebGLRenderer {
+  try {
+    return new THREE.WebGLRenderer(opts);
+  } catch {
+    return new THREE.WebGLRenderer({
+      canvas: opts.canvas,
+      alpha: opts.alpha,
+      antialias: false,
+      powerPreference: 'default',
+      failIfMajorPerformanceCaveat: false,
+    });
+  }
+}
+
 interface WeaponRuntime extends WaveWeaponConfig {
   ammo: number;
 }
@@ -367,7 +390,7 @@ export class WaveShooterEngine {
     this.audio = new WaveAudioEngine(initialVolume);
     this.isSoftwareGl = detectSoftwareGl();
 
-    this.renderer = new THREE.WebGLRenderer({
+    this.renderer = createSafeWebGLRenderer({
       antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
     });
@@ -402,11 +425,17 @@ export class WaveShooterEngine {
     this.vmScene.add(vmFill);
 
     // Subtle studio reflection map for metallic weapons & shields without washing out terrain
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environment = envTex;
-    this.vmScene.environment = envTex;
-    pmrem.dispose();
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const roomEnv = new RoomEnvironment();
+      const envTex = pmrem.fromScene(roomEnv, 0.04).texture;
+      roomEnv.dispose();
+      pmrem.dispose();
+      this.scene.environment = envTex;
+      this.vmScene.environment = envTex;
+    } catch {
+      // ignore environment map failure on constrained WebGL contexts
+    }
 
     // Mobile FPS calibrated outdoor Dust 2 lighting (zero bloom / zero overexposure)
     this.scene.add(new THREE.HemisphereLight(0xbcd8f8, 0x9b7c56, 0.85));
@@ -899,9 +928,7 @@ export class WaveShooterEngine {
     this.vmGroup.visible = true;
     this.wState.zoom = false;
     this.game.state = 'menu';
-    if (document.pointerLockElement) {
-      document.exitPointerLock();
-    }
+    safeExitPointerLock();
     this.emitHud();
   }
 
@@ -915,7 +942,7 @@ export class WaveShooterEngine {
       this.paused = false;
       this.audio.combatMusicActive = false;
       this.audio.menuMusicActive = true;
-      if (document.pointerLockElement) document.exitPointerLock();
+      safeExitPointerLock();
     } else if (!this.paused) {
       this.audio.menuMusicActive = this.game.state === 'intermission';
       safePointerLock(this.renderer.domElement);
@@ -970,64 +997,81 @@ export class WaveShooterEngine {
       if (!this.pvRenderer) {
         this.pvPivot = null;
         this.pvKey = '';
-        this.pvRenderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !this.isSoftwareGl });
-        this.pvRenderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-        this.pvRenderer.outputColorSpace = THREE.SRGBColorSpace;
-        this.pvRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.pvRenderer.toneMappingExposure = 1.08;
+        try {
+          this.pvRenderer = createSafeWebGLRenderer({ canvas, alpha: true, antialias: !this.isSoftwareGl });
+          this.pvRenderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+          this.pvRenderer.outputColorSpace = THREE.SRGBColorSpace;
+          this.pvRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+          this.pvRenderer.toneMappingExposure = 1.08;
 
-        this.pvScene = new THREE.Scene();
-        const pm = new THREE.PMREMGenerator(this.pvRenderer);
-        const re = new RoomEnvironment();
-        this.pvScene.environment = pm.fromScene(re, 0.04).texture;
-        re.dispose();
-        pm.dispose();
+          this.pvScene = new THREE.Scene();
+          try {
+            const pm = new THREE.PMREMGenerator(this.pvRenderer);
+            const re = new RoomEnvironment();
+            this.pvScene.environment = pm.fromScene(re, 0.04).texture;
+            re.dispose();
+            pm.dispose();
+          } catch {
+            // ignore preview PMREM error
+          }
 
-        this.pvCam = new THREE.PerspectiveCamera(34, 1, 0.05, 20);
-        this.pvCam.position.set(0, 0.18, 1.82);
-        this.pvCam.lookAt(0, 0, 0);
+          this.pvCam = new THREE.PerspectiveCamera(34, 1, 0.05, 20);
+          this.pvCam.position.set(0, 0.18, 1.82);
+          this.pvCam.lookAt(0, 0, 0);
 
-        this.pvScene.add(new THREE.HemisphereLight(0xf6f9ff, 0x3b3228, 0.95));
-        const d1 = new THREE.DirectionalLight(0xfff4e0, 1.55);
-        d1.position.set(2, 3, 3);
-        this.pvScene.add(d1);
-        const d2 = new THREE.DirectionalLight(0x7aa2ff, 0.65);
-        d2.position.set(-3, 1, -2);
-        this.pvScene.add(d2);
+          this.pvScene.add(new THREE.HemisphereLight(0xf6f9ff, 0x3b3228, 0.95));
+          const d1 = new THREE.DirectionalLight(0xfff4e0, 1.55);
+          d1.position.set(2, 3, 3);
+          this.pvScene.add(d1);
+          const d2 = new THREE.DirectionalLight(0x7aa2ff, 0.65);
+          d2.position.set(-3, 1, -2);
+          this.pvScene.add(d2);
 
-        const floor = new THREE.Mesh(
-          new THREE.CircleGeometry(1.05, 40),
-          new THREE.MeshBasicMaterial({ color: 0x0b0f14, transparent: true, opacity: 0.48 })
-        );
-        floor.rotation.x = -Math.PI / 2;
-        floor.position.y = -0.52;
-        this.pvScene.add(floor);
+          const floor = new THREE.Mesh(
+            new THREE.CircleGeometry(1.05, 40),
+            new THREE.MeshBasicMaterial({ color: 0x0b0f14, transparent: true, opacity: 0.48 })
+          );
+          floor.rotation.x = -Math.PI / 2;
+          floor.position.y = -0.52;
+          this.pvScene.add(floor);
+        } catch (err) {
+          console.warn('[wave] Weapon 3D preview disabled (WebGL unavailable):', err);
+          this.pvRenderer = null;
+          this.pvScene = null;
+          this.pvCam = null;
+          return;
+        }
       }
     }
 
     this.setPreviewWeapon(weaponKey);
 
-    if (!this.pvRaf) {
+    if (!this.pvRaf && this.pvRenderer) {
       const pvLoop = () => {
         if (this.disposed || !this.pvActive || !this.pvCanvas || !this.pvRenderer || !this.pvScene || !this.pvCam) {
           this.pvRaf = 0;
           return;
         }
         this.pvRaf = requestAnimationFrame(pvLoop);
-        const w = this.pvCanvas.clientWidth;
-        const h = this.pvCanvas.clientHeight;
-        const pr = this.pvRenderer.getPixelRatio();
-        if (w && h && (this.pvCanvas.width !== Math.floor(w * pr) || this.pvCanvas.height !== Math.floor(h * pr))) {
-          this.pvRenderer.setSize(w, h, false);
-          this.pvCam.aspect = w / h;
-          this.pvCam.updateProjectionMatrix();
+        try {
+          const w = this.pvCanvas.clientWidth;
+          const h = this.pvCanvas.clientHeight;
+          const pr = this.pvRenderer.getPixelRatio();
+          if (w && h && (this.pvCanvas.width !== Math.floor(w * pr) || this.pvCanvas.height !== Math.floor(h * pr))) {
+            this.pvRenderer.setSize(w, h, false);
+            this.pvCam.aspect = w / h;
+            this.pvCam.updateProjectionMatrix();
+          }
+          if (!this.pvDrag) this.pvRot += 0.011;
+          if (this.pvPivot) {
+            this.pvPivot.rotation.y = Math.PI / 2 + this.pvRot;
+            this.pvPivot.rotation.x = 0.12;
+          }
+          this.pvRenderer.render(this.pvScene, this.pvCam);
+        } catch {
+          this.pvActive = false;
+          this.pvRaf = 0;
         }
-        if (!this.pvDrag) this.pvRot += 0.011;
-        if (this.pvPivot) {
-          this.pvPivot.rotation.y = Math.PI / 2 + this.pvRot;
-          this.pvPivot.rotation.x = 0.12;
-        }
-        this.pvRenderer.render(this.pvScene, this.pvCam);
       };
       this.pvRaf = requestAnimationFrame(pvLoop);
     }
@@ -3838,36 +3882,45 @@ export class WaveShooterEngine {
       cb();
       return;
     }
-    const gl = this.renderer.getContext() as WebGL2RenderingContext;
-    if (!gl.fenceSync) {
-      cb();
-      return;
-    }
-    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    if (!sync) {
-      cb();
-      return;
-    }
-    gl.flush();
-    const poll = () => {
-      if (this.disposed) {
-        gl.deleteSync(sync);
-        return;
-      }
-      const status = gl.clientWaitSync(sync, 0, 0);
-      if (status === gl.WAIT_FAILED) {
-        gl.deleteSync(sync);
+    try {
+      const gl = this.renderer.getContext() as WebGL2RenderingContext;
+      if (!gl.fenceSync) {
         cb();
         return;
       }
-      if (status === gl.TIMEOUT_EXPIRED) {
-        setTimeout(poll, 16);
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (!sync) {
+        cb();
         return;
       }
-      gl.deleteSync(sync);
+      gl.flush();
+      let polls = 0;
+      const poll = () => {
+        if (this.disposed) {
+          try {
+            gl.deleteSync(sync);
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        try {
+          const status = gl.clientWaitSync(sync, 0, 0);
+          if (status === gl.TIMEOUT_EXPIRED && polls < 8) {
+            polls++;
+            setTimeout(poll, 16);
+            return;
+          }
+          gl.deleteSync(sync);
+        } catch {
+          // ignore sync poll failures and continue frame loop
+        }
+        cb();
+      };
+      setTimeout(poll, 0);
+    } catch {
       cb();
-    };
-    setTimeout(poll, 0);
+    }
   }
 
   private scheduleNextFrame = () => {
@@ -3882,91 +3935,96 @@ export class WaveShooterEngine {
       return;
     }
 
-    const dt = Math.min(this.clock.getDelta(), 0.05);
-    const now = performance.now();
+    try {
+      const dt = Math.min(this.clock.getDelta(), 0.05);
+      const now = performance.now();
 
-    if ((this.game.state === 'playing' || this.game.state === 'intermission') && !this.paused && !this.armoryOpen) {
-      this.updatePlayer(dt);
-      this.updateWeapons(dt, now);
-      this.updateBots(dt);
-      this.updateEnemies(dt);
-      this.updateGrenades(dt);
-      this.updatePickups(dt);
-      this.updateCoins(dt);
-      for (const d of this.arena.doors) d.update(dt);
-      this.updateWave(dt);
-      this.drawRadar();
-      if (this.game.state === 'intermission') {
+      if ((this.game.state === 'playing' || this.game.state === 'intermission') && !this.paused && !this.armoryOpen) {
+        this.updatePlayer(dt);
+        this.updateWeapons(dt, now);
+        this.updateBots(dt);
+        this.updateEnemies(dt);
+        this.updateGrenades(dt);
+        this.updatePickups(dt);
+        this.updateCoins(dt);
+        for (const d of this.arena.doors) d.update(dt);
+        this.updateWave(dt);
+        this.drawRadar();
+        if (this.game.state === 'intermission') {
+          this.audio.combatMusicActive = false;
+          this.audio.menuMusicActive = true;
+        }
+      } else if (this.game.state === 'dead') {
+        this.audio.combatMusicActive = false;
+        this.audio.menuMusicActive = false;
+        this.updatePlayer(dt);
+        this.updateBots(dt);
+        this.updateEnemies(dt);
+        this.updateGrenades(dt);
+        for (const d of this.arena.doors) d.update(dt);
+        this.drawRadar();
+      } else if (this.game.state === 'menu') {
+        const t = now * 0.0002;
+        this.camera.position.set(Math.sin(t) * 30, 12, Math.cos(t) * 30);
+        this.camera.lookAt(0, 2, 0);
+        this.audio.combatMusicActive = false;
+        this.audio.menuMusicActive = true;
+      } else {
+        // Paused or Armory open in battle
         this.audio.combatMusicActive = false;
         this.audio.menuMusicActive = true;
       }
-    } else if (this.game.state === 'dead') {
-      this.audio.combatMusicActive = false;
-      this.audio.menuMusicActive = false;
-      this.updatePlayer(dt);
-      this.updateBots(dt);
-      this.updateEnemies(dt);
-      this.updateGrenades(dt);
-      for (const d of this.arena.doors) d.update(dt);
-      this.drawRadar();
-    } else if (this.game.state === 'menu') {
-      const t = now * 0.0002;
-      this.camera.position.set(Math.sin(t) * 30, 12, Math.cos(t) * 30);
-      this.camera.lookAt(0, 2, 0);
-      this.audio.combatMusicActive = false;
-      this.audio.menuMusicActive = true;
-    } else {
-      // Paused or Armory open in battle
-      this.audio.combatMusicActive = false;
-      this.audio.menuMusicActive = true;
-    }
 
-    this.arena.updateDust(dt, this.camera.position);
+      this.arena.updateDust(dt, this.camera.position);
 
-    if (this.player.hurtFlash > 0) {
-      this.player.hurtFlash = Math.max(0, this.player.hurtFlash - dt * 3);
-    }
-
-    this.sun.position.set(this.player.pos.x + 24, 42, this.player.pos.z + 16);
-    this.sun.target.position.set(this.player.pos.x, 0, this.player.pos.z);
-    this.sun.target.updateMatrixWorld();
-    this.audio.updateListener(this.camera);
-
-    if (this.multiKillTimer > 0 && this.game.state === 'playing' && !this.paused && !this.armoryOpen) {
-      this.multiKillTimer -= dt;
-      if (this.multiKillTimer <= 0) this.multiKillCount = 0;
-    }
-
-    for (let i = this.tracers.length - 1; i >= 0; i--) {
-      const tr = this.tracers[i];
-      tr.life -= dt;
-      if (tr.life <= 0) {
-        this.scene.remove(tr.line);
-        tr.line.geometry.dispose();
-        (tr.line.material as THREE.Material).dispose();
-        this.tracers.splice(i, 1);
-      } else {
-        (tr.line.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (tr.life / tr.max) * 0.92);
+      if (this.player.hurtFlash > 0) {
+        this.player.hurtFlash = Math.max(0, this.player.hurtFlash - dt * 3);
       }
-    }
-    this.updateParticles(dt);
 
-    this.renderer.autoClear = true;
-    this.renderer.render(this.scene, this.camera);
-    if ((this.vmGroup.visible || this.grenadeThrow.active) && (this.game.state === 'playing' || this.game.state === 'intermission')) {
-      this.renderer.autoClear = false;
-      this.renderer.clearDepth();
-      this.renderer.render(this.vmScene, this.vmCamera);
+      this.sun.position.set(this.player.pos.x + 24, 42, this.player.pos.z + 16);
+      this.sun.target.position.set(this.player.pos.x, 0, this.player.pos.z);
+      this.sun.target.updateMatrixWorld();
+      this.audio.updateListener(this.camera);
+
+      if (this.multiKillTimer > 0 && this.game.state === 'playing' && !this.paused && !this.armoryOpen) {
+        this.multiKillTimer -= dt;
+        if (this.multiKillTimer <= 0) this.multiKillCount = 0;
+      }
+
+      for (let i = this.tracers.length - 1; i >= 0; i--) {
+        const tr = this.tracers[i];
+        tr.life -= dt;
+        if (tr.life <= 0) {
+          this.scene.remove(tr.line);
+          tr.line.geometry.dispose();
+          (tr.line.material as THREE.Material).dispose();
+          this.tracers.splice(i, 1);
+        } else {
+          (tr.line.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (tr.life / tr.max) * 0.92);
+        }
+      }
+      this.updateParticles(dt);
+
       this.renderer.autoClear = true;
-    }
+      this.renderer.render(this.scene, this.camera);
+      if ((this.vmGroup.visible || this.grenadeThrow.active) && (this.game.state === 'playing' || this.game.state === 'intermission')) {
+        this.renderer.autoClear = false;
+        this.renderer.clearDepth();
+        this.renderer.render(this.vmScene, this.vmCamera);
+        this.renderer.autoClear = true;
+      }
 
-    this.hudEmitAccum += dt;
-    if (this.hudEmitAccum >= 0.05) {
-      this.hudEmitAccum = 0;
-      this.emitHud();
-    }
+      this.hudEmitAccum += dt;
+      if (this.hudEmitAccum >= 0.05) {
+        this.hudEmitAccum = 0;
+        this.emitHud();
+      }
 
-    this.afterDraw(this.scheduleNextFrame);
+      this.afterDraw(this.scheduleNextFrame);
+    } catch (err) {
+      console.warn('[wave] Recovered from frame error:', err);
+      this.scheduleNextFrame();
+    }
   };
 
   public dispose() {
