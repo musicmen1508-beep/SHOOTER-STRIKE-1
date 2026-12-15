@@ -40,6 +40,7 @@ const INITIAL_HUD: WaveHudSnapshot = {
   weaponName: 'USP-S',
   weaponKey: 'pistol',
   isScoped: false,
+  isAds: false,
   crosshairGap: 8,
   grenadeName: 'HE',
   grenadeColor: '#88ff66',
@@ -694,7 +695,7 @@ function WaveShooterApp() {
                       {item.name}
                     </div>
                     <div className="text-[11px] text-[#7c8a99] tabular-nums">
-                      Урон {item.dmg * item.pellets} · {item.category === 'melee' ? 'Ближний бой' : `${item.mag} патр.`}
+                      Урон {item.dmg * item.pellets} · {item.mag} патр.
                     </div>
                   </div>
                   <div className="text-right shrink-0">
@@ -706,7 +707,7 @@ function WaveShooterApp() {
                       </span>
                     ) : (
                       <span className="text-[11px] text-[#7c8a99] tabular-nums">
-                        {item.category === 'melee' ? 'НОЖ [3]' : item.pellets > 1 ? `${item.dmg}×${item.pellets}` : `${item.rpm} RPM`}
+                        {item.pellets > 1 ? `${item.dmg}×${item.pellets}` : `${item.rpm} RPM`}
                       </span>
                     )}
                   </div>
@@ -749,7 +750,7 @@ function WaveShooterApp() {
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="font-display text-2xl font-bold tracking-[2px] text-[#ffb340]">{w.name}</h3>
                 <span className="text-[11px] tracking-[1.5px] text-[#8fa1b3]">
-                  {catLabel} · {w.category === 'melee' ? 'ЛКМ / ПКМ УДАР' : w.zoom ? 'ОПТИКА ПКМ' : w.auto ? 'АВТО' : 'ОДИНОЧНЫЙ'}
+                  {catLabel} · {w.zoom ? 'ОПТИКА ПКМ' : w.auto ? 'АВТО · ПКМ' : 'ОДИНОЧНЫЙ · ПКМ'}
                 </span>
               </div>
               <p className="text-xs text-[#9fb0c0] mt-1 leading-snug">{w.desc}</p>
@@ -760,11 +761,7 @@ function WaveShooterApp() {
                   { label: 'Урон', val: w.pellets > 1 ? `${w.dmg}×${w.pellets}` : `${w.dmg}`, pct: dmgPct },
                   { label: 'Темп', val: `${w.rpm}`, pct: rpmPct },
                   { label: 'Точность', val: `${accPct}%`, pct: accPct },
-                  {
-                    label: w.category === 'melee' ? 'Дальность' : 'Магазин',
-                    val: w.category === 'melee' ? `${w.range} м` : `${w.mag}`,
-                    pct: w.category === 'melee' ? 40 : magPct,
-                  },
+                  { label: 'Магазин', val: `${w.mag}`, pct: magPct },
                 ].map((st) => (
                   <div key={st.label}>
                     <div className="flex justify-between text-[#9fb0c0] mb-0.5">
@@ -880,7 +877,7 @@ function WaveShooterApp() {
             <h1 className="text-3xl font-bold tracking-[8px] text-[#ffb340] drop-shadow-[0_0_20px_rgba(255,150,0,0.5)]">
               WAVE SHOOTER
             </h1>
-            <div className="text-xs tracking-[5px] text-[#7c8a99] mt-1 mb-6">CS-STYLE ARENA</div>
+            <div className="text-xs tracking-[5px] text-[#7c8a99] mt-1 mb-6">TACTICAL ARENA</div>
             {loadError ? (
               <div className="space-y-3">
                 <div className="text-sm text-[#ff8888] bg-[#2a0f12] border border-[#ff4444]/40 rounded p-3">
@@ -917,14 +914,18 @@ function WaveShooterApp() {
         id="hud"
         className={`fixed inset-0 pointer-events-none z-10 ${inBattle ? 'block' : 'hidden'}`}
       >
-        {/* Crosshair (Static Shooter Strike cross + center dot) */}
+        {/* Crosshair (Static Shooter Strike cross + center dot; hides outer bars during 3D ADS) */}
         {!hud.isScoped && hud.state !== 'dead' && !hud.paused && !hud.armoryOpen && (
           <div className="ws-crosshair">
-            <div className="ws-ch ws-ch-t" />
-            <div className="ws-ch ws-ch-b" />
-            <div className="ws-ch ws-ch-l" />
-            <div className="ws-ch ws-ch-r" />
-            <div className="ws-ch-dot" />
+            {!hud.isAds && (
+              <>
+                <div className="ws-ch ws-ch-t" />
+                <div className="ws-ch ws-ch-b" />
+                <div className="ws-ch ws-ch-l" />
+                <div className="ws-ch ws-ch-r" />
+              </>
+            )}
+            <div className={`ws-ch-dot ${hud.isAds ? '!opacity-45' : ''}`} />
           </div>
         )}
 
@@ -1017,87 +1018,25 @@ function WaveShooterApp() {
           </div>
         )}
 
-        {/* Radar Canvas */}
-        <canvas
-          ref={radarRef}
-          width={160}
-          height={160}
-          className="absolute top-4 left-4 w-[160px] h-[160px] rounded-full border-2 border-[#78c878]/35 shadow-[0_0_18px_rgba(0,0,0,0.7),inset_0_0_22px_rgba(0,0,0,0.6)]"
-        />
-
-        {/* Team Counts */}
-        <div className="absolute top-[190px] left-4 bg-[#060e09]/70 border border-[#78c878]/30 rounded px-3 py-2 text-xs tracking-[2px] text-[#e8e8e8] min-w-[160px]">
-          <div className="flex items-center gap-1.5 py-[3px]">
-            <span className="w-[9px] h-[9px] rounded-full bg-[#33aaff] text-[#33aaff] shadow-[0_0_6px_currentColor]" />
-            <span>СОЮЗНИКИ</span>
-            <span className="text-white font-bold ml-auto tabular-nums">
-              {hud.alliesAlive} / {hud.alliesTotal}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 py-[3px] border-t border-[#78c878]/15">
-            <span className="w-[9px] h-[9px] rounded-full bg-[#ff2222] text-[#ff2222] shadow-[0_0_6px_currentColor]" />
-            <span>ПРОТИВНИКИ</span>
-            <span className="text-white font-bold ml-auto tabular-nums">
-              {hud.enemiesAlive} / {hud.enemiesTotal}
-            </span>
-          </div>
-        </div>
-
-        {/* Topbar: Wave, Timer & Score */}
-        <div className="absolute top-3.5 left-1/2 -translate-x-1/2 text-center">
-          <div className="text-[#ffb340] text-xl tracking-[3px] font-bold drop-shadow-[0_2px_6px_#000]">
-            ВОЛНА {hud.wave || 1}
-          </div>
-          <div className="text-white text-[13px] opacity-75 tracking-[2px] mt-0.5">
-            {hud.state === 'intermission' ? `ПЕРЕРЫВ: ${hud.intermissionLeft}с` : ''}
-          </div>
-        </div>
-        <div className="absolute top-3.5 left-1/2 -translate-x-1/2 translate-y-[46px] flex flex-col items-center gap-1">
-          <div className="text-[#e8e8e8] text-[13px] tracking-[2px] opacity-85 tabular-nums">
-            ОЧКИ: {hud.score}
-          </div>
-          {hud.killStreak >= 2 && (
-            <div className="px-2.5 py-0.5 bg-black/65 border border-[#ffb340]/60 rounded text-[#ffd700] text-[11px] font-bold tracking-[2px] tabular-nums shadow-[0_2px_10px_rgba(0,0,0,0.6)]">
-              СЕРИЯ ×{hud.killStreak}
-            </div>
-          )}
-        </div>
-
-        {/* Coins & Level HUD */}
-        <div className="absolute top-3.5 right-5 text-[#ffd700] text-lg tracking-[2px] font-bold drop-shadow-[0_2px_6px_#000] tabular-nums">
-          💰 {hud.coins}
-        </div>
-        <div className="absolute top-[42px] right-5 text-[#88ff88] text-[13px] tracking-[2px] drop-shadow-[0_2px_6px_#000] tabular-nums">
-          УР. {hud.level} | XP {hud.xp}
-        </div>
-
-        {/* Boss HP Bar */}
-        {hud.bossHpPct !== null && (
-          <div className="absolute top-[78px] left-1/2 -translate-x-1/2 w-[min(560px,70vw)] h-5 bg-black/60 border-2 border-[#ff5050]/60">
+        {/* Top Left: HP, Armor & Medkits (Shooter Strike layout) */}
+        <div className="absolute top-4 left-5">
+          <div className="flex items-baseline gap-2.5">
             <div
-              className="h-full bg-gradient-to-r from-[#ff3333] to-[#ff8800] transition-[width] duration-120"
-              style={{ width: `${hud.bossHpPct}%` }}
-            />
-            <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[11px] tracking-[4px] text-white drop-shadow-[0_1px_3px_#000]">
-              БОСС
+              className={`text-[40px] font-bold leading-none tabular-nums ${
+                hud.hp <= 25
+                  ? 'text-[#ff4040]'
+                  : hud.regen
+                    ? 'text-[#66ff99] drop-shadow-[0_0_14px_rgba(100,255,150,0.7)]'
+                    : 'text-white'
+              } drop-shadow-[0_3px_8px_#000]`}
+            >
+              {hud.hp}
+            </div>
+            <span className="text-[11px] font-bold tracking-[2px] text-[#9fb0c0] drop-shadow-[0_2px_4px_#000]">
+              HP
             </span>
           </div>
-        )}
-
-        {/* Bottom Left: HP, Armor & Medkits */}
-        <div className="absolute left-7 bottom-[26px]">
-          <div
-            className={`text-[44px] font-bold leading-none tabular-nums ${
-              hud.hp <= 25
-                ? 'text-[#ff4040]'
-                : hud.regen
-                  ? 'text-[#66ff99] drop-shadow-[0_0_14px_rgba(100,255,150,0.7)]'
-                  : 'text-white'
-            } drop-shadow-[0_3px_8px_#000]`}
-          >
-            {hud.hp}
-          </div>
-          <div className="mt-1.5 w-[210px] h-[9px] bg-black/55 border border-white/25">
+          <div className="mt-1.5 w-[196px] h-[9px] bg-black/55 border border-white/25">
             <div
               className="h-full transition-[width] duration-150"
               style={{
@@ -1109,13 +1048,13 @@ function WaveShooterApp() {
               }}
             />
           </div>
-          <div className="mt-[3px] w-[210px] h-1.5 bg-black/55 border border-[#78b4ff]/40">
+          <div className="mt-[3px] w-[196px] h-1.5 bg-black/55 border border-[#78b4ff]/40">
             <div
               className="h-full transition-[width] duration-150 bg-gradient-to-r from-[#66b3ff] to-[#3388dd]"
               style={{ width: `${Math.max(0, Math.min(100, (hud.armor / hud.maxArmor) * 100))}%` }}
             />
           </div>
-          <div className="mt-2 text-sm tracking-[2px] text-[#ffaaaa] drop-shadow-[0_2px_6px_#000] font-bold flex items-center gap-1.5">
+          <div className="mt-2 text-xs tracking-[1.5px] text-[#ffaaaa] drop-shadow-[0_2px_6px_#000] font-bold flex items-center gap-1.5">
             <span>💊 Аптечки:</span>
             <span className="inline-flex gap-[3px]">
               {Array.from({ length: hud.maxMedkits }).map((_, idx) => {
@@ -1134,50 +1073,68 @@ function WaveShooterApp() {
                 );
               })}
             </span>
-            <span className="text-[#88ccff] text-[11px] ml-1.5 opacity-80">({formatKey(bindings.heal)})</span>
+            <span className="text-[#88ccff] text-[11px] ml-1 opacity-80">({formatKey(bindings.heal)})</span>
           </div>
         </div>
 
-        {/* Bottom Right: Ammo & Weapon Name */}
-        <div className="absolute right-8 bottom-6 text-right">
-          <div
-            className={`text-[46px] font-bold leading-none tabular-nums drop-shadow-[0_3px_8px_#000] ${
-              hud.reloading ? 'text-[#ffb340] text-[28px]' : 'text-white'
-            }`}
-          >
-            {hud.reloading ? (
-              'ПЕРЕЗАРЯДКА'
-            ) : hud.mag === 0 ? (
-              <span className="text-[36px] text-[#ffd480]">∞</span>
-            ) : (
-              <>
-                {hud.ammo}
-                <span className="text-[22px] text-[#aaaaaa]">/∞</span>
-              </>
-            )}
+        {/* Top Center: Shooter Strike Team & Wave Scoreboard */}
+        <div className="absolute top-3.5 left-1/2 -translate-x-1/2 flex flex-col items-center">
+          <div className="flex items-center gap-2.5 bg-[#0a1018]/85 border border-[#ffb440]/35 rounded-sm px-3.5 py-1.5 shadow-[0_4px_18px_rgba(0,0,0,0.55)]">
+            <div className="flex items-center gap-2 text-xs tracking-[1.5px] text-[#e8e8e8] pr-2.5 border-r border-white/15">
+              <span className="w-1.5 h-3.5 rounded-[1px] bg-[#38d0ff] shadow-[0_0_8px_rgba(56,208,255,0.75)]" />
+              <span className="text-[#9fb0c0] hidden sm:inline">АВАНГАРД</span>
+              <span className="text-white font-bold tabular-nums">
+                {hud.alliesAlive}/{hud.alliesTotal}
+              </span>
+            </div>
+            <div className="text-center px-1.5">
+              <div className="text-[#ffb340] text-lg leading-none tracking-[3px] font-bold drop-shadow-[0_2px_6px_#000]">
+                ВОЛНА {hud.wave || 1}
+              </div>
+              <div className="text-[#e8e8e8] text-[11px] tracking-[2px] opacity-85 tabular-nums mt-0.5">
+                {hud.state === 'intermission' ? `ПЕРЕРЫВ: ${hud.intermissionLeft}с · ` : ''}ОЧКИ: {hud.score}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 text-xs tracking-[1.5px] text-[#e8e8e8] pl-2.5 border-l border-white/15">
+              <span className="text-white font-bold tabular-nums">
+                {hud.enemiesAlive}/{hud.enemiesTotal}
+              </span>
+              <span className="text-[#9fb0c0] hidden sm:inline">СИНДИКАТ</span>
+              <span className="w-1.5 h-3.5 rounded-[1px] bg-[#ff4824] shadow-[0_0_8px_rgba(255,72,36,0.75)]" />
+            </div>
           </div>
-          <div className="mt-1 text-[#ffb340] text-[15px] tracking-[3px]">{hud.weaponName}</div>
-          <div className="mt-0.5 text-[11px] tracking-[1.5px] text-[#9fb0c0]">
-            [{formatKey(bindings.inspect)}] Осмотр · [Q] Смена · [B] Оружейная
+          {hud.killStreak >= 2 && (
+            <div className="mt-1.5 px-2.5 py-0.5 bg-black/65 border border-[#ffb340]/60 rounded text-[#ffd700] text-[11px] font-bold tracking-[2px] tabular-nums shadow-[0_2px_10px_rgba(0,0,0,0.6)]">
+              СЕРИЯ ×{hud.killStreak}
+            </div>
+          )}
+        </div>
+
+        {/* Boss HP Bar */}
+        {hud.bossHpPct !== null && (
+          <div className="absolute top-[94px] left-1/2 -translate-x-1/2 w-[min(560px,70vw)] h-5 bg-black/60 border-2 border-[#ff5050]/60">
+            <div
+              className="h-full bg-gradient-to-r from-[#ff3333] to-[#ff8800] transition-[width] duration-120"
+              style={{ width: `${hud.bossHpPct}%` }}
+            />
+            <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[11px] tracking-[4px] text-white drop-shadow-[0_1px_3px_#000]">
+              БОСС
+            </span>
+          </div>
+        )}
+
+        {/* Top Right: Coins & Level/XP */}
+        <div className="absolute top-4 right-5 text-right">
+          <div className="text-[#ffd700] text-lg tracking-[2px] font-bold drop-shadow-[0_2px_6px_#000] tabular-nums">
+            💰 {hud.coins}
+          </div>
+          <div className="mt-0.5 text-[#88ff88] text-[13px] tracking-[2px] drop-shadow-[0_2px_6px_#000] tabular-nums">
+            УР. {hud.level} | XP {hud.xp}
           </div>
         </div>
 
-        {/* Grenade HUD */}
-        <div
-          className="absolute right-8 bottom-[120px] text-right bg-black/45 px-3 py-1.5 rounded border-r-[3px]"
-          style={{ borderRightColor: hud.grenadeColor }}
-        >
-          <div className="text-sm tracking-[3px] font-bold" style={{ color: hud.grenadeColor }}>
-            {hud.grenadeName}
-          </div>
-          <div className="text-white text-[22px] font-bold tabular-nums">{hud.grenadeCount}</div>
-          <div className="text-[#9fb0c0] text-[11px] tracking-[1px] mt-0.5">
-            {formatKey(bindings.grenadeCycle)} — сменить | {formatKey(bindings.grenadeThrow)} — бросить
-          </div>
-        </div>
-
-        {/* Killfeed */}
-        <div className="absolute top-[190px] right-5 text-right flex flex-col items-end">
+        {/* Killfeed (below Top-Right Coins/XP) */}
+        <div className="absolute top-[74px] right-5 text-right flex flex-col items-end">
           {killFeed.map((kf) => (
             <div
               key={kf.id}
@@ -1187,6 +1144,54 @@ function WaveShooterApp() {
               {kf.text}
             </div>
           ))}
+        </div>
+
+        {/* Bottom Left: Radar Canvas */}
+        <canvas
+          ref={radarRef}
+          width={160}
+          height={160}
+          className="absolute bottom-5 left-5 w-[156px] h-[156px] rounded-full border-2 border-[#78c878]/35 shadow-[0_0_18px_rgba(0,0,0,0.7),inset_0_0_22px_rgba(0,0,0,0.6)]"
+        />
+
+        {/* Bottom Right: Grenade HUD, Ammo, Weapon Name & Hints */}
+        <div className="absolute bottom-5 right-6 text-right flex flex-col items-end">
+          <div
+            className="mb-2.5 text-right bg-black/50 px-3 py-1.5 rounded border-r-[3px]"
+            style={{ borderRightColor: hud.grenadeColor }}
+          >
+            <div className="flex items-center justify-end gap-2">
+              <span className="text-xs tracking-[2px] font-bold" style={{ color: hud.grenadeColor }}>
+                {hud.grenadeName}
+              </span>
+              <span className="text-white text-base font-bold tabular-nums">×{hud.grenadeCount}</span>
+            </div>
+            <div className="text-[#9fb0c0] text-[10px] tracking-[1px] mt-0.5">
+              {formatKey(bindings.grenadeCycle)} — сменить | {formatKey(bindings.grenadeThrow)} — бросить
+            </div>
+          </div>
+          <div
+            className={`text-[40px] font-bold leading-none tabular-nums drop-shadow-[0_3px_8px_#000] ${
+              hud.reloading ? 'text-[#ffb340] text-[24px] py-1.5' : 'text-white'
+            }`}
+          >
+            {hud.reloading ? (
+              'ПЕРЕЗАРЯДКА'
+            ) : hud.mag === 0 ? (
+              <span className="text-[34px] text-[#ffd480]">∞</span>
+            ) : (
+              <>
+                {hud.ammo}
+                <span className="text-[20px] text-[#aaaaaa]">/∞</span>
+              </>
+            )}
+          </div>
+          <div className="mt-1 text-[#ffb340] text-[15px] font-bold tracking-[3px] drop-shadow-[0_2px_6px_#000]">
+            {hud.weaponName}
+          </div>
+          <div className="mt-1 text-[11px] tracking-[1.5px] text-[#9fb0c0] drop-shadow-[0_2px_4px_#000]">
+            [{formatKey(bindings.inspect)}] Осмотр · [Q] Смена · [B] Оружейная
+          </div>
         </div>
 
         {/* Vignette (hurt) & Flashbang overlay */}
@@ -1514,7 +1519,7 @@ function WaveShooterApp() {
                       )}
 
                       <div className="mt-3 text-[11px] text-[#7c8a99] leading-relaxed">
-                        WASD — движение · ЛКМ — огонь · ПКМ — прицел/удар · B — 3D-оружейная · G — граната · F — дверь
+                        WASD — движение · ЛКМ — огонь · ПКМ — прицел · Q — смена · B — 3D-оружейная · G — граната
                       </div>
                     </div>
 
@@ -1549,7 +1554,7 @@ function WaveShooterApp() {
                                 {w.name}
                               </span>
                               <span className="text-[11px] tracking-[1.5px] text-[#8fa1b3] whitespace-nowrap">
-                                {catLabel}
+                                {catLabel} · {w.zoom ? 'ОПТИКА ПКМ' : 'ПРИЦЕЛ ПКМ'}
                               </span>
                             </div>
                           </div>
@@ -1600,11 +1605,7 @@ function WaveShooterApp() {
                             { label: 'Урон', val: w.pellets > 1 ? `${w.dmg}×${w.pellets}` : `${w.dmg}`, pct: dmgPct },
                             { label: 'Темп', val: `${w.rpm}`, pct: rpmPct },
                             { label: 'Точность', val: `${accPct}%`, pct: accPct },
-                            {
-                              label: w.category === 'melee' ? 'Дальность' : 'Магазин',
-                              val: w.category === 'melee' ? `${w.range} м` : `${w.mag}`,
-                              pct: w.category === 'melee' ? 40 : magPct,
-                            },
+                            { label: 'Магазин', val: `${w.mag}`, pct: magPct },
                           ].map((st) => (
                             <div key={st.label}>
                               <div className="flex justify-between text-[#9fb0c0] mb-0.5">

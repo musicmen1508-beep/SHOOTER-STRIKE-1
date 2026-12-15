@@ -27,7 +27,7 @@ interface SharedKit {
   ctUniformMats: THREE.MeshStandardMaterial[];
   ctVestMat: THREE.MeshStandardMaterial;
   ctHelmetMat: THREE.MeshStandardMaterial;
-  ctVisorMat: THREE.MeshPhysicalMaterial;
+  ctVisorMat: THREE.MeshStandardMaterial;
   ctGloveMat: THREE.MeshStandardMaterial;
   tJacketMats: THREE.MeshStandardMaterial[];
   tPantsMat: THREE.MeshStandardMaterial;
@@ -37,16 +37,20 @@ interface SharedKit {
   tBootMat: THREE.MeshStandardMaterial;
   skinMats: THREE.MeshStandardMaterial[];
   hairMats: THREE.MeshStandardMaterial[];
-  eyeWhiteMat: THREE.MeshStandardMaterial;
-  irisMat: THREE.MeshStandardMaterial;
   darkGearMat: THREE.MeshStandardMaterial;
-  chevronAccentMat: THREE.MeshStandardMaterial;
+  ctGearMat: THREE.MeshStandardMaterial;
+  tGearMat: THREE.MeshStandardMaterial;
+  ctChevronMat: THREE.MeshStandardMaterial;
+  tChevronMat: THREE.MeshStandardMaterial;
   metalMat: THREE.MeshStandardMaterial;
   bootBlackMat: THREE.MeshStandardMaterial;
+  eyeDarkMat: THREE.MeshStandardMaterial;
   headGeoCT: THREE.BufferGeometry;
   headGeoT: THREE.BufferGeometry;
   neckGeo: THREE.BufferGeometry;
   pelvisGeo: THREE.BufferGeometry;
+  crotchGeo: THREE.BufferGeometry;
+  hipSocketGeo: THREE.BufferGeometry;
   abdomenGeo: THREE.BufferGeometry;
   chestGeo: THREE.BufferGeometry;
   vestFrontGeo: THREE.BufferGeometry;
@@ -71,16 +75,16 @@ interface SharedKit {
   bootPartsL: ReturnType<typeof createSculptedBootParts>;
   bootPartsR: ReturnType<typeof createSculptedBootParts>;
   bootTongueGeo: THREE.BufferGeometry;
-  helmetDomeGeo: THREE.BufferGeometry;
-  helmetRimGeo: THREE.BufferGeometry;
+  helmetGeo: THREE.BufferGeometry;
+  helmetBrimGeo: THREE.BufferGeometry;
+  visorGoggleGeo: THREE.BufferGeometry;
   nvgMountGeo: THREE.BufferGeometry;
   earcupGeo: THREE.BufferGeometry;
   earGeo: THREE.BufferGeometry;
   micBoomGeo: THREE.BufferGeometry;
-  visorLensGeo: THREE.BufferGeometry;
-  visorFrameGeo: THREE.BufferGeometry;
+  shadesGeo: THREE.BufferGeometry;
   balaclavaGeo: THREE.BufferGeometry;
-  hairCapGeo: THREE.BufferGeometry;
+  hairGeo: THREE.BufferGeometry;
   shemaghCollarGeo: THREE.BufferGeometry;
   headbandGeo: THREE.BufferGeometry;
   eyeGeo: THREE.BufferGeometry;
@@ -119,89 +123,103 @@ function createMuzzleTexture(): THREE.CanvasTexture {
 function getSharedKit(): SharedKit {
   if (cachedKit) return cachedKit;
 
-  // Unmistakable Cobalt Blue tactical ripstop uniforms for Allies (CT)
-  const ctRipstopCobalt = createRipstopCanvasTexture(0x1d4e96, 0x2b65bd);
-  const ctRipstopRoyal = createRipstopCanvasTexture(0x1a4486, 0x2659ab);
-  const ctRipstopNavy = createRipstopCanvasTexture(0x2155a3, 0x316dc7);
+  const ctRipstopA = createRipstopCanvasTexture(0x1656c8, 0x2d7ef7);
+  const ctRipstopB = createRipstopCanvasTexture(0x1248ad, 0x246be0);
+  const ctRipstopC = createRipstopCanvasTexture(0x1c65e0, 0x3b8eff);
+  const ctKevlar = createKevlarWeaveTexture(0x103c96);
 
-  const ctKevlar = createKevlarWeaveTexture(0x1a2029);
+  const tRipstopA = createRipstopCanvasTexture(0xc21c1c, 0xeb3b3b);
+  const tRipstopB = createRipstopCanvasTexture(0xa81616, 0xd92b2b);
+  const tRipstopC = createRipstopCanvasTexture(0xd12323, 0xf24b4b);
+  const tPantsTex = createRipstopCanvasTexture(0x9c1616, 0xcc2929);
+  const tRigTex = createKevlarWeaveTexture(0x7a1111);
 
-  // Unmistakable Crimson Red tactical ripstop uniforms for Enemies (T)
-  const tFabricCrimson = createRipstopCanvasTexture(0x9e1b1b, 0xc22727);
-  const tFabricScarlet = createRipstopCanvasTexture(0xab2020, 0xd12e2e);
-  const tFabricBurgundy = createRipstopCanvasTexture(0x8c1717, 0xb02121);
-  const tPantsTex = createRipstopCanvasTexture(0x881818, 0xa82222);
-  const tRigTex = createKevlarWeaveTexture(0x1c1a1d);
+  const helmetGeo = new THREE.SphereGeometry(0.118, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  helmetGeo.scale(0.95, 0.96, 1.12);
+  helmetGeo.computeVertexNormals();
+
+  const hairGeo = new THREE.SphereGeometry(0.095, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.48);
+  hairGeo.scale(0.96, 0.95, 1.08);
+  hairGeo.computeVertexNormals();
 
   cachedKit = {
     ctUniformMats: [
-      new THREE.MeshStandardMaterial({ map: ctRipstopCobalt, roughness: 0.82, metalness: 0.04, envMapIntensity: 0.4 }),
-      new THREE.MeshStandardMaterial({ map: ctRipstopRoyal, roughness: 0.82, metalness: 0.04, envMapIntensity: 0.4 }),
-      new THREE.MeshStandardMaterial({ map: ctRipstopNavy, roughness: 0.82, metalness: 0.04, envMapIntensity: 0.4 }),
+      new THREE.MeshStandardMaterial({ map: ctRipstopA, roughness: 0.84, metalness: 0.04 }),
+      new THREE.MeshStandardMaterial({ map: ctRipstopB, roughness: 0.84, metalness: 0.04 }),
+      new THREE.MeshStandardMaterial({ map: ctRipstopC, roughness: 0.84, metalness: 0.04 }),
     ],
-    ctVestMat: new THREE.MeshStandardMaterial({ map: ctKevlar, roughness: 0.72, metalness: 0.08, envMapIntensity: 0.48 }),
-    ctHelmetMat: new THREE.MeshStandardMaterial({ color: 0x1d3458, roughness: 0.50, metalness: 0.16, envMapIntensity: 0.7 }),
-    ctVisorMat: new THREE.MeshPhysicalMaterial({
-      color: 0x101822,
-      roughness: 0.08,
-      metalness: 0.15,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
-      envMapIntensity: 1.2,
-    }),
-    ctGloveMat: new THREE.MeshStandardMaterial({ color: 0x1a1e24, roughness: 0.65, metalness: 0.12 }),
+    ctVestMat: new THREE.MeshStandardMaterial({ map: ctKevlar, roughness: 0.72, metalness: 0.08 }),
+    ctHelmetMat: new THREE.MeshStandardMaterial({ color: 0x154bb8, roughness: 0.52, metalness: 0.14 }),
+    ctVisorMat: new THREE.MeshStandardMaterial({ color: 0x1458a8, roughness: 0.22, metalness: 0.45 }),
+    ctGloveMat: new THREE.MeshStandardMaterial({ color: 0x0e2f73, roughness: 0.70, metalness: 0.08 }),
     tJacketMats: [
-      new THREE.MeshStandardMaterial({ map: tFabricCrimson, roughness: 0.84, metalness: 0.03, envMapIntensity: 0.36 }),
-      new THREE.MeshStandardMaterial({ map: tFabricScarlet, roughness: 0.84, metalness: 0.03, envMapIntensity: 0.36 }),
-      new THREE.MeshStandardMaterial({ map: tFabricBurgundy, roughness: 0.84, metalness: 0.03, envMapIntensity: 0.36 }),
+      new THREE.MeshStandardMaterial({ map: tRipstopA, roughness: 0.84, metalness: 0.04 }),
+      new THREE.MeshStandardMaterial({ map: tRipstopB, roughness: 0.84, metalness: 0.04 }),
+      new THREE.MeshStandardMaterial({ map: tRipstopC, roughness: 0.84, metalness: 0.04 }),
     ],
-    tPantsMat: new THREE.MeshStandardMaterial({ map: tPantsTex, roughness: 0.85, metalness: 0.03, envMapIntensity: 0.35 }),
-    tRigMat: new THREE.MeshStandardMaterial({ map: tRigTex, roughness: 0.75, metalness: 0.08, envMapIntensity: 0.44 }),
+    tPantsMat: new THREE.MeshStandardMaterial({ map: tPantsTex, roughness: 0.84, metalness: 0.04 }),
+    tRigMat: new THREE.MeshStandardMaterial({ map: tRigTex, roughness: 0.72, metalness: 0.08 }),
     tShemaghMats: [
-      new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.88, metalness: 0.0 }),
-      new THREE.MeshStandardMaterial({ color: 0x7a1414, roughness: 0.88, metalness: 0.0 }),
-      new THREE.MeshStandardMaterial({ color: 0x262022, roughness: 0.88, metalness: 0.0 }),
+      new THREE.MeshStandardMaterial({ color: 0xd92323, roughness: 0.86, metalness: 0.02 }),
+      new THREE.MeshStandardMaterial({ color: 0xb81a1a, roughness: 0.86, metalness: 0.02 }),
+      new THREE.MeshStandardMaterial({ color: 0x8f1313, roughness: 0.86, metalness: 0.02 }),
     ],
     tHeadbandMats: [
-      new THREE.MeshStandardMaterial({ color: 0xd92626, roughness: 0.86, metalness: 0.0 }),
-      new THREE.MeshStandardMaterial({ color: 0xb81d1d, roughness: 0.86, metalness: 0.0 }),
-      new THREE.MeshStandardMaterial({ color: 0xef3030, roughness: 0.86, metalness: 0.0 }),
+      new THREE.MeshStandardMaterial({ color: 0xe62424, roughness: 0.82, metalness: 0.03 }),
+      new THREE.MeshStandardMaterial({ color: 0xc21b1b, roughness: 0.82, metalness: 0.03 }),
+      new THREE.MeshStandardMaterial({ color: 0xff362e, roughness: 0.82, metalness: 0.03 }),
     ],
-    tBootMat: new THREE.MeshStandardMaterial({ color: 0x1d191a, roughness: 0.72, metalness: 0.08 }),
+    tBootMat: new THREE.MeshStandardMaterial({ color: 0x2b1111, roughness: 0.76, metalness: 0.06 }),
     skinMats: [
-      new THREE.MeshStandardMaterial({ color: 0xd49c76, roughness: 0.56, metalness: 0.02, envMapIntensity: 0.35 }),
-      new THREE.MeshStandardMaterial({ color: 0xc28a63, roughness: 0.58, metalness: 0.02, envMapIntensity: 0.35 }),
-      new THREE.MeshStandardMaterial({ color: 0xdeb08c, roughness: 0.54, metalness: 0.02, envMapIntensity: 0.35 }),
+      new THREE.MeshStandardMaterial({ color: 0xd8a282, roughness: 0.64, metalness: 0.02 }),
+      new THREE.MeshStandardMaterial({ color: 0xc6906c, roughness: 0.64, metalness: 0.02 }),
+      new THREE.MeshStandardMaterial({ color: 0xe0b290, roughness: 0.64, metalness: 0.02 }),
     ],
     hairMats: [
-      new THREE.MeshStandardMaterial({ color: 0x221b17, roughness: 0.85, metalness: 0.04 }),
-      new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.85, metalness: 0.04 }),
-      new THREE.MeshStandardMaterial({ color: 0x171412, roughness: 0.85, metalness: 0.04 }),
+      new THREE.MeshStandardMaterial({ color: 0x221b17, roughness: 0.82, metalness: 0.04 }),
+      new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.82, metalness: 0.04 }),
+      new THREE.MeshStandardMaterial({ color: 0x171412, roughness: 0.82, metalness: 0.04 }),
     ],
-    eyeWhiteMat: new THREE.MeshStandardMaterial({ color: 0xf4f2ee, roughness: 0.25, metalness: 0.0 }),
-    irisMat: new THREE.MeshStandardMaterial({ color: 0x283645, roughness: 0.15, metalness: 0.05 }),
-    darkGearMat: new THREE.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.68, metalness: 0.14 }),
-    chevronAccentMat: new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.44, metalness: 0.12 }),
-    metalMat: new THREE.MeshStandardMaterial({ color: 0x7d848d, roughness: 0.32, metalness: 0.85, envMapIntensity: 1.0 }),
-    bootBlackMat: new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.62, metalness: 0.12 }),
+    darkGearMat: new THREE.MeshStandardMaterial({ color: 0x1d2026, roughness: 0.74, metalness: 0.12 }),
+    ctGearMat: new THREE.MeshStandardMaterial({ color: 0x0f3685, roughness: 0.68, metalness: 0.12 }),
+    tGearMat: new THREE.MeshStandardMaterial({ color: 0x6b1010, roughness: 0.68, metalness: 0.12 }),
+    ctChevronMat: new THREE.MeshStandardMaterial({
+      color: 0x45c4ff,
+      emissive: 0x1278e0,
+      emissiveIntensity: 0.45,
+      roughness: 0.42,
+      metalness: 0.16,
+    }),
+    tChevronMat: new THREE.MeshStandardMaterial({
+      color: 0xff3b30,
+      emissive: 0xc81610,
+      emissiveIntensity: 0.48,
+      roughness: 0.42,
+      metalness: 0.16,
+    }),
+    metalMat: new THREE.MeshStandardMaterial({ color: 0x626b78, roughness: 0.36, metalness: 0.78 }),
+    bootBlackMat: new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.78, metalness: 0.08 }),
+    eyeDarkMat: new THREE.MeshStandardMaterial({ color: 0x171b22, roughness: 0.28, metalness: 0.06 }),
 
     headGeoCT: createSculptedHeadGeometry('tactical_ct'),
     headGeoT: createSculptedHeadGeometry('tactical_t'),
     neckGeo: new THREE.CylinderGeometry(0.068, 0.084, 0.125, 14),
-    pelvisGeo: createRoundedBox(0.395, 0.198, 0.258, 0.06, 2),
-    abdomenGeo: createTaperedLimb(0.205, 0.186, 0.198, 0.228, 16),
-    chestGeo: createRoundedBox(0.495, 0.285, 0.278, 0.075, 2),
-    vestFrontGeo: createRoundedBox(0.395, 0.295, 0.095, 0.026, 2),
-    vestBackGeo: createRoundedBox(0.375, 0.285, 0.078, 0.025, 2),
-    backpackGeo: createRoundedBox(0.265, 0.30, 0.105, 0.032, 2),
-    strapGeo: createRoundedBox(0.076, 0.048, 0.275, 0.015, 1),
-    pouchGeo: createRoundedBox(0.078, 0.132, 0.062, 0.015, 1),
-    beltGeo: createRoundedBox(0.415, 0.064, 0.278, 0.018, 1),
+    pelvisGeo: createRoundedBox(0.352, 0.232, 0.200, 0.058, 2),
+    crotchGeo: createRoundedBox(0.192, 0.135, 0.176, 0.052, 2),
+    hipSocketGeo: new THREE.SphereGeometry(0.088, 14, 10),
+    abdomenGeo: createRoundedBox(0.325, 0.225, 0.188, 0.055, 2),
+    chestGeo: createRoundedBox(0.388, 0.31, 0.215, 0.07, 2),
+    vestFrontGeo: createRoundedBox(0.365, 0.265, 0.076, 0.028, 2),
+    vestBackGeo: createRoundedBox(0.345, 0.265, 0.07, 0.026, 2),
+    backpackGeo: createRoundedBox(0.245, 0.285, 0.095, 0.036, 2),
+    strapGeo: createRoundedBox(0.076, 0.048, 0.265, 0.015, 1),
+    pouchGeo: createRoundedBox(0.076, 0.128, 0.056, 0.016, 1),
+    beltGeo: createRoundedBox(0.375, 0.054, 0.225, 0.018, 1),
     holsterGeo: createRoundedBox(0.074, 0.17, 0.118, 0.022, 1),
 
-    shoulderCapGeo: new THREE.SphereGeometry(0.102, 14, 10),
-    elbowCapGeo: new THREE.SphereGeometry(0.068, 12, 9),
-    hipCapGeo: new THREE.SphereGeometry(0.126, 14, 10),
+    shoulderCapGeo: new THREE.SphereGeometry(0.100, 14, 10),
+    elbowCapGeo: new THREE.SphereGeometry(0.066, 12, 9),
+    hipCapGeo: new THREE.SphereGeometry(0.078, 12, 9),
     kneeCapLGeo: createSculptedKneeCapGeo(1),
     kneeCapRGeo: createSculptedKneeCapGeo(-1),
     kneePadGeo: createRoundedBox(0.122, 0.128, 0.052, 0.022, 2),
@@ -216,19 +234,19 @@ function getSharedKit(): SharedKit {
     bootPartsR: createSculptedBootParts(-1),
     bootTongueGeo: createRoundedBox(0.058, 0.024, 0.094, 0.008, 1),
 
-    helmetDomeGeo: new THREE.SphereGeometry(0.122, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62),
-    helmetRimGeo: new THREE.TorusGeometry(0.120, 0.013, 8, 24),
-    nvgMountGeo: createRoundedBox(0.044, 0.052, 0.028, 0.008, 1),
-    earcupGeo: new THREE.CylinderGeometry(0.038, 0.038, 0.032, 14),
-    earGeo: new THREE.SphereGeometry(0.021, 10, 8),
-    micBoomGeo: createRoundedBox(0.008, 0.008, 0.09, 0.003, 1),
-    visorLensGeo: createRoundedBox(0.145, 0.052, 0.048, 0.018, 2),
-    visorFrameGeo: createRoundedBox(0.154, 0.060, 0.042, 0.018, 2),
-    balaclavaGeo: new THREE.CylinderGeometry(0.088, 0.076, 0.105, 18),
-    hairCapGeo: new THREE.SphereGeometry(0.097, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    shemaghCollarGeo: new THREE.TorusGeometry(0.082, 0.034, 10, 20),
-    headbandGeo: new THREE.CylinderGeometry(0.096, 0.096, 0.034, 20, 1, true),
-    eyeGeo: new THREE.SphereGeometry(0.011, 10, 8),
+    helmetGeo,
+    helmetBrimGeo: createRoundedBox(0.165, 0.026, 0.048, 0.008, 1),
+    visorGoggleGeo: createRoundedBox(0.152, 0.048, 0.048, 0.016, 2),
+    nvgMountGeo: createRoundedBox(0.042, 0.044, 0.024, 0.008, 1),
+    earcupGeo: new THREE.CylinderGeometry(0.036, 0.036, 0.030, 14),
+    earGeo: new THREE.SphereGeometry(0.020, 10, 8),
+    micBoomGeo: createRoundedBox(0.008, 0.008, 0.088, 0.003, 1),
+    shadesGeo: createRoundedBox(0.142, 0.044, 0.042, 0.016, 2),
+    balaclavaGeo: new THREE.CylinderGeometry(0.089, 0.079, 0.098, 18),
+    hairGeo,
+    shemaghCollarGeo: new THREE.TorusGeometry(0.082, 0.032, 10, 20),
+    headbandGeo: new THREE.CylinderGeometry(0.096, 0.096, 0.030, 20, 1, true),
+    eyeGeo: new THREE.SphereGeometry(0.010, 10, 8),
     browGeo: createRoundedBox(0.028, 0.006, 0.01, 0.002, 1),
     mzTex: createMuzzleTexture(),
   };
@@ -275,13 +293,17 @@ function orientInAlignedMount(
   mount: THREE.Group,
   mesh: THREE.Object3D,
   fromWorld: THREE.Vector3,
-  toWorld: THREE.Vector3
+  toWorld: THREE.Vector3,
+  proximalOffset = 0
 ) {
   _alignY.copy(fromWorld).sub(toWorld);
   const len = _alignY.length();
   mesh.position.copy(toWorld).sub(fromWorld).multiplyScalar(0.5);
   if (len > 1e-4) {
     _alignY.divideScalar(len);
+    if (proximalOffset !== 0) {
+      mesh.position.addScaledVector(_alignY, proximalOffset);
+    }
     _alignZ.copy(ZZ).addScaledVector(_alignY, -_alignY.z);
     if (_alignZ.lengthSq() < 1e-5) _alignZ.set(0, 1, 0);
     _alignZ.normalize();
@@ -340,10 +362,11 @@ export function createArticulatedSoldier(
     : kit.tJacketMats[vIdx % kit.tJacketMats.length];
   const pantsMat = isCT ? uniformMat : kit.tPantsMat;
   const vestMat = isCT ? kit.ctVestMat : kit.tRigMat;
-  const gloveMat = isCT ? kit.ctGloveMat : kit.darkGearMat;
+  const gearMat = isCT ? kit.ctGearMat : kit.tGearMat;
+  const chevronMat = isCT ? kit.ctChevronMat : kit.tChevronMat;
+  const gloveMat = isCT ? kit.ctGloveMat : kit.tGearMat;
   const bootMat = isCT ? kit.bootBlackMat : kit.tBootMat;
   const shemaghMat = kit.tShemaghMats[vIdx % kit.tShemaghMats.length];
-  const headbandMat = kit.tHeadbandMats[(vIdx + 1) % kit.tHeadbandMats.length];
 
   const markMesh = (m: THREE.Mesh, isHead = false) => {
     m.castShadow = !fpv;
@@ -384,26 +407,25 @@ export function createArticulatedSoldier(
       shCap.scale.set(1.06, 0.96, 1.02);
       uaMount.add(shCap);
 
-      // Shoulder tactical armor pad + bright team/role chevron armband
+      // Shoulder armor pad & team armband
       const dirToElbow = Pb[elIdx].clone().sub(Pb[shIdx]);
       const pad = markMesh(
-        new THREE.Mesh(createRoundedBox(0.056, 0.115, 0.115, 0.016, 1), vestMat)
+        new THREE.Mesh(createRoundedBox(0.048, 0.114, 0.112, 0.016, 1), gearMat)
       );
       pad.position.set(sideSign * 0.072, -uaLen * 0.16, 0);
       uaMount.add(pad);
 
       const armband = markMesh(
-        new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.080, 0.055, 14), kit.chevronAccentMat)
+        new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.080, 0.048, 12), chevronMat)
       );
       armband.userData.isChevron = true;
       armband.position.copy(dirToElbow.clone().multiplyScalar(0.42));
       armband.quaternion.setFromUnitVectors(UP, dirToElbow.clone().normalize());
       uaMount.add(armband);
 
-      // Raised chevron V-bars on outer upper arm
       for (const zOff of [-0.016, 0.016]) {
         const chevBar = markMesh(
-          new THREE.Mesh(createRoundedBox(0.018, 0.042, 0.012, 0.003, 1), kit.chevronAccentMat)
+          new THREE.Mesh(createRoundedBox(0.018, 0.042, 0.012, 0.003, 1), chevronMat)
         );
         chevBar.userData.isChevron = true;
         chevBar.position.set(sideSign * 0.086, -uaLen * 0.42, zOff);
@@ -412,8 +434,10 @@ export function createArticulatedSoldier(
       }
     }
 
-    // Thick elbow cap
-    const elCap = markMesh(new THREE.Mesh(kit.elbowCapGeo, isCT ? uniformMat : skinMat));
+    // Elbow cap
+    const elCap = markMesh(
+      new THREE.Mesh(kit.elbowCapGeo, fpv ? (isCT ? uniformMat : skinMat) : gearMat)
+    );
     bones[elIdx].add(elCap);
 
     // Muscular forearm (brachioradialis swell, flexor tendon taper & wrist flare): bone elIdx -> wrIdx
@@ -435,7 +459,7 @@ export function createArticulatedSoldier(
       faMount.add(roll);
     } else {
       const cuff = markMesh(
-        new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.052, 0.042, 12), kit.darkGearMat)
+        new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.052, 0.042, 12), gearMat)
       );
       cuff.position.copy(dirToWrist.clone().multiplyScalar(0.86));
       cuff.quaternion.setFromUnitVectors(UP, dirToWrist.clone().normalize());
@@ -464,12 +488,12 @@ export function createArticulatedSoldier(
     palmGroup.add(palmMesh);
 
     if (isCT) {
-      const guard = markMesh(new THREE.Mesh(kit.knuckleBarGeo, kit.darkGearMat));
+      const guard = markMesh(new THREE.Mesh(kit.knuckleBarGeo, gearMat));
       guard.position.set(0, 0.017, 0.064);
       palmGroup.add(guard);
     }
     for (let k = 0; k < 4; k++) {
-      const pod = markMesh(new THREE.Mesh(kit.knucklePodGeo, isCT ? kit.darkGearMat : gloveMat));
+      const pod = markMesh(new THREE.Mesh(kit.knucklePodGeo, isCT ? gearMat : gloveMat));
       pod.scale.set(0.95, 0.78, 1.05);
       pod.position.set((-0.026 + k * 0.0175) * (isLeft ? 1 : -1), 0.017, 0.067 - k * 0.0025);
       palmGroup.add(pod);
@@ -526,83 +550,97 @@ export function createArticulatedSoldier(
   attachArmLimb(35, 36, 37, 38, -1);
 
   if (!fpv) {
-    // 2. Pelvis & Tactical Belt (bone 1)
+    // 2. Pelvis, Crotch Saddle, Hip Sockets & Tactical Belt (bone 1)
     const pelvisMount = addAlignedToBone(bones[1], WqInv[1]);
     const pelvisMesh = markMesh(new THREE.Mesh(kit.pelvisGeo, pantsMat));
-    pelvisMesh.position.set(0, -0.08, 0.01);
+    pelvisMesh.position.set(0, -0.084, 0.008);
     pelvisMount.add(pelvisMesh);
 
-    const beltMesh = markMesh(new THREE.Mesh(kit.beltGeo, kit.darkGearMat));
-    beltMesh.position.set(0, -0.01, 0.01);
+    const crotchMesh = markMesh(new THREE.Mesh(kit.crotchGeo, pantsMat));
+    crotchMesh.position.set(0, -0.192, 0.022);
+    pelvisMount.add(crotchMesh);
+
+    for (const hSide of [-1, 1]) {
+      const hipSocket = markMesh(new THREE.Mesh(kit.hipSocketGeo, pantsMat));
+      hipSocket.scale.set(1.0, 1.05, 0.94);
+      hipSocket.position.set(hSide * 0.098, -0.168, 0.022);
+      pelvisMount.add(hipSocket);
+    }
+
+    const beltMesh = markMesh(new THREE.Mesh(kit.beltGeo, gearMat));
+    beltMesh.position.set(0, 0.025, 0);
     pelvisMount.add(beltMesh);
 
-    const buckle = markMesh(new THREE.Mesh(createRoundedBox(0.062, 0.042, 0.022, 0.006, 1), kit.metalMat));
-    buckle.position.set(0, -0.01, 0.132);
+    const buckle = markMesh(
+      new THREE.Mesh(createRoundedBox(0.060, 0.042, 0.018, 0.005, 1), kit.metalMat)
+    );
+    buckle.position.set(0, 0.025, 0.112);
     pelvisMount.add(buckle);
 
-    // 3. Abdomen (bone 8 -> 9) and Broad Thoracic Chest, Plate Carrier Vest, Chevrons & Gear (bone 9)
+    // 3. Abdomen (bone 8) & Chest / Plate Carrier / Gear (bone 9)
+    const abdomenMount = addAlignedToBone(bones[8], WqInv[8]);
     const abdomenMesh = markMesh(new THREE.Mesh(kit.abdomenGeo, uniformMat));
-    orientBetween(abdomenMesh, Pb[8], Pb[9], WqInv[8], Pb[8]);
-    abdomenMesh.scale.set(1.18, 1.0, 0.90);
-    bones[8].add(abdomenMesh);
+    abdomenMesh.position.set(0, 0.068, 0);
+    abdomenMount.add(abdomenMesh);
 
     const chestMount = addAlignedToBone(bones[9], WqInv[9]);
-    const chest = markMesh(new THREE.Mesh(kit.chestGeo, uniformMat));
-    chest.position.set(0, 0.055, -0.005);
-    chestMount.add(chest);
+    const chestMesh = markMesh(new THREE.Mesh(kit.chestGeo, uniformMat));
+    chestMesh.position.set(0, 0.065, 0);
+    chestMount.add(chestMesh);
 
     const vestFront = markMesh(new THREE.Mesh(kit.vestFrontGeo, vestMat));
-    vestFront.position.set(0, 0.045, 0.118);
+    vestFront.position.set(0, 0.062, 0.104);
     chestMount.add(vestFront);
 
     const vestBack = markMesh(new THREE.Mesh(kit.vestBackGeo, vestMat));
-    vestBack.position.set(0, 0.045, -0.122);
+    vestBack.position.set(0, 0.062, -0.104);
     chestMount.add(vestBack);
 
-    // High-contrast Chest Chevron Strip + Back Team/Role Plate Band (always crisp team ID)
-    const chestChevronBar = markMesh(
-      new THREE.Mesh(createRoundedBox(0.24, 0.036, 0.018, 0.005, 1), kit.chevronAccentMat)
-    );
-    chestChevronBar.userData.isChevron = true;
-    chestChevronBar.position.set(0, 0.132, 0.168);
-    chestMount.add(chestChevronBar);
-
-    const backChevronBar = markMesh(
-      new THREE.Mesh(createRoundedBox(0.22, 0.038, 0.018, 0.005, 1), kit.chevronAccentMat)
-    );
-    backChevronBar.userData.isChevron = true;
-    backChevronBar.position.set(0, 0.132, -0.218);
-    chestMount.add(backChevronBar);
-
-    const pack = markMesh(new THREE.Mesh(kit.backpackGeo, isCT ? vestMat : kit.darkGearMat));
-    pack.position.set(0, 0.035, -0.178);
-    chestMount.add(pack);
-
-    for (const sx of [-0.132, 0.132]) {
+    for (const pSide of [-1, 1]) {
       const strap = markMesh(new THREE.Mesh(kit.strapGeo, vestMat));
-      strap.position.set(sx, 0.195, -0.005);
+      strap.position.set(pSide * 0.125, 0.205, 0);
       chestMount.add(strap);
     }
 
-    // 3 Rifle Magazine Pouches across chest
+    const chestChevronBar = markMesh(
+      new THREE.Mesh(createRoundedBox(0.22, 0.032, 0.018, 0.005, 1), chevronMat)
+    );
+    chestChevronBar.userData.isChevron = true;
+    chestChevronBar.position.set(0, 0.145, 0.146);
+    chestMount.add(chestChevronBar);
+
+    const backChevronBar = markMesh(
+      new THREE.Mesh(createRoundedBox(0.21, 0.034, 0.018, 0.005, 1), chevronMat)
+    );
+    backChevronBar.userData.isChevron = true;
+    backChevronBar.position.set(0, 0.135, -0.194);
+    chestMount.add(backChevronBar);
+
+    const pack = markMesh(new THREE.Mesh(kit.backpackGeo, vestMat));
+    pack.position.set(0, 0.052, -0.162);
+    chestMount.add(pack);
+
     for (let px = -1; px <= 1; px++) {
-      const pouch = markMesh(new THREE.Mesh(kit.pouchGeo, isCT ? vestMat : kit.darkGearMat));
-      pouch.position.set(px * 0.095, -0.012, 0.165);
+      const pouch = markMesh(new THREE.Mesh(kit.pouchGeo, vestMat));
+      pouch.position.set(px * 0.094, -0.012, 0.142);
       chestMount.add(pouch);
     }
 
-    // Tactical Radio + Antenna on left chest/shoulder
-    const radio = markMesh(new THREE.Mesh(createRoundedBox(0.050, 0.096, 0.038, 0.008, 1), kit.darkGearMat));
-    radio.position.set(0.155, 0.105, 0.130);
+    const radio = markMesh(
+      new THREE.Mesh(createRoundedBox(0.046, 0.092, 0.034, 0.007, 1), gearMat)
+    );
+    radio.position.set(0.152, 0.118, 0.116);
     chestMount.add(radio);
-    const antenna = markMesh(new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.006, 0.145, 6), kit.darkGearMat));
-    antenna.position.set(0.165, 0.198, 0.130);
+    const antenna = markMesh(
+      new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.006, 0.145, 6), kit.metalMat)
+    );
+    antenna.position.set(0.162, 0.210, 0.116);
     chestMount.add(antenna);
 
-    // 4. Sculpted Anatomical Head, Eyes, Ears, Gear & Helmet (bone 10)
+    // 4. Sculpted Anatomical Head & Gear (bone 10)
     const headMount = addAlignedToBone(bones[10], WqInv[10]);
 
-    const neck = markMesh(new THREE.Mesh(kit.neckGeo, isCT ? kit.darkGearMat : skinMat), true);
+    const neck = markMesh(new THREE.Mesh(kit.neckGeo, isCT ? gearMat : skinMat), true);
     neck.position.set(0, 0.038, 0.006);
     headMount.add(neck);
 
@@ -616,76 +654,51 @@ export function createArticulatedSoldier(
     );
     headGroup.add(sculptedHead);
 
-    // Eyes & eyebrows nestled precisely inside orbital sockets (eyeY = 0.018)
     for (const side of [-1, 1]) {
-      const eye = markMesh(new THREE.Mesh(kit.eyeGeo, kit.eyeWhiteMat), true);
+      const eye = markMesh(new THREE.Mesh(kit.eyeGeo, kit.eyeDarkMat), true);
       eye.position.set(side * 0.033, 0.018, 0.077);
       headGroup.add(eye);
 
-      const iris = markMesh(new THREE.Mesh(kit.eyeGeo, kit.irisMat), true);
-      iris.scale.setScalar(0.54);
-      iris.position.set(side * 0.033, 0.018, 0.083);
-      headGroup.add(iris);
-
-      const pupil = markMesh(new THREE.Mesh(kit.eyeGeo, kit.darkGearMat), true);
-      pupil.scale.setScalar(0.28);
-      pupil.position.set(side * 0.033, 0.018, 0.086);
-      headGroup.add(pupil);
-
       const brow = markMesh(new THREE.Mesh(kit.browGeo, hairMat), true);
-      brow.position.set(side * 0.033, 0.037, 0.087);
-      brow.rotation.z = side * -0.08;
+      brow.position.set(side * 0.033, 0.036, 0.088);
+      brow.rotation.z = side * -0.09;
       headGroup.add(brow);
     }
 
     if (isCT) {
-      const mask = markMesh(new THREE.Mesh(kit.balaclavaGeo, kit.darkGearMat), true);
-      mask.position.set(0, -0.036, 0.004);
+      const mask = markMesh(new THREE.Mesh(kit.balaclavaGeo, gearMat), true);
+      mask.position.set(0, -0.044, 0.007);
       headGroup.add(mask);
 
-      const helmet = markMesh(new THREE.Mesh(kit.helmetDomeGeo, kit.ctHelmetMat), true);
-      helmet.position.set(0, 0.026, -0.004);
-      helmet.rotation.x = -0.08;
+      const helmet = markMesh(new THREE.Mesh(kit.helmetGeo, kit.ctHelmetMat), true);
+      helmet.position.set(0, 0.018, -0.006);
+      helmet.rotation.x = -0.05;
       headGroup.add(helmet);
 
-      const rim = markMesh(new THREE.Mesh(kit.helmetRimGeo, kit.darkGearMat), true);
-      rim.rotation.x = Math.PI / 2 - 0.08;
-      rim.position.set(0, 0.012, -0.004);
-      headGroup.add(rim);
+      const brim = markMesh(new THREE.Mesh(kit.helmetBrimGeo, kit.ctHelmetMat), true);
+      brim.position.set(0, 0.056, 0.098);
+      brim.rotation.x = 0.25;
+      headGroup.add(brim);
 
-      const helmetStripe = markMesh(
-        new THREE.Mesh(new THREE.TorusGeometry(0.122, 0.009, 8, 24), kit.chevronAccentMat),
-        true
-      );
-      helmetStripe.userData.isChevron = true;
-      helmetStripe.rotation.x = Math.PI / 2 - 0.08;
-      helmetStripe.position.set(0, 0.036, -0.004);
-      headGroup.add(helmetStripe);
+      const visor = markMesh(new THREE.Mesh(kit.visorGoggleGeo, kit.ctVisorMat), true);
+      visor.position.set(0, 0.020, 0.090);
+      headGroup.add(visor);
 
       const nvg = markMesh(new THREE.Mesh(kit.nvgMountGeo, kit.metalMat), true);
-      nvg.position.set(0, 0.068, 0.106);
+      nvg.position.set(0, 0.072, 0.116);
       headGroup.add(nvg);
 
-      for (const side of [-1, 1]) {
-        const cup = markMesh(new THREE.Mesh(kit.earcupGeo, kit.darkGearMat), true);
+      for (const hSide of [-1, 1]) {
+        const cup = markMesh(new THREE.Mesh(kit.earcupGeo, gearMat), true);
         cup.rotation.z = Math.PI / 2;
-        cup.position.set(side * 0.102, 0.008, -0.004);
+        cup.position.set(hSide * 0.102, 0.004, 0.0);
         headGroup.add(cup);
       }
 
-      // Comms boom microphone on left cheek
-      const mic = markMesh(new THREE.Mesh(kit.micBoomGeo, kit.darkGearMat), true);
-      mic.position.set(0.082, -0.024, 0.048);
+      const mic = markMesh(new THREE.Mesh(kit.micBoomGeo, gearMat), true);
+      mic.position.set(0.080, -0.040, 0.054);
       mic.rotation.set(0.25, -0.58, 0);
       headGroup.add(mic);
-
-      const vFrame = markMesh(new THREE.Mesh(kit.visorFrameGeo, kit.darkGearMat), true);
-      vFrame.position.set(0, 0.021, 0.088);
-      headGroup.add(vFrame);
-
-      const vLens = markMesh(new THREE.Mesh(kit.visorLensGeo, kit.ctVisorMat), true);
-      vLens.position.set(0, 0.021, 0.092);
-      headGroup.add(vLens);
     } else {
       for (const side of [-1, 1]) {
         const ear = markMesh(new THREE.Mesh(kit.earGeo, skinMat), true);
@@ -694,11 +707,11 @@ export function createArticulatedSoldier(
         headGroup.add(ear);
       }
 
-      const hair = markMesh(new THREE.Mesh(kit.hairCapGeo, hairMat), true);
-      hair.position.set(0, 0.026, -0.006);
+      const hair = markMesh(new THREE.Mesh(kit.hairGeo, hairMat), true);
+      hair.position.set(0, 0.022, -0.004);
       headGroup.add(hair);
 
-      const headband = markMesh(new THREE.Mesh(kit.headbandGeo, kit.chevronAccentMat), true);
+      const headband = markMesh(new THREE.Mesh(kit.headbandGeo, chevronMat), true);
       headband.userData.isChevron = true;
       headband.position.set(0, 0.056, -0.004);
       headGroup.add(headband);
@@ -709,7 +722,7 @@ export function createArticulatedSoldier(
       headGroup.add(shemagh);
 
       if (type === 'S') {
-        const shades = markMesh(new THREE.Mesh(kit.visorLensGeo, kit.chevronAccentMat), true);
+        const shades = markMesh(new THREE.Mesh(kit.shadesGeo, chevronMat), true);
         shades.userData.isChevron = true;
         shades.scale.set(0.95, 0.78, 0.85);
         shades.position.set(0, 0.020, 0.089);
@@ -722,18 +735,20 @@ export function createArticulatedSoldier(
       const thLen = Pb[hipIdx].distanceTo(Pb[kneeIdx]);
       const thMount = addAlignedToBone(bones[hipIdx], WqInv[hipIdx]);
       const thGeo = getCachedLimbGeo(`th_${sideSign}_${thLen.toFixed(3)}`, () =>
-        createSculptedThighGeo(thLen * 1.12, sideSign)
+        createSculptedThighGeo(thLen * 1.32, sideSign)
       );
       const thMesh = markMesh(new THREE.Mesh(thGeo, pantsMat));
-      orientInAlignedMount(thMount, thMesh, Pb[hipIdx], Pb[kneeIdx]);
+      orientInAlignedMount(thMount, thMesh, Pb[hipIdx], Pb[kneeIdx], thLen * 0.10);
 
       const hipCap = markMesh(new THREE.Mesh(kit.hipCapGeo, pantsMat));
-      bones[hipIdx].add(hipCap);
+      hipCap.scale.set(1.02, 1.15, 0.92);
+      hipCap.position.set(-sideSign * 0.008, 0.020, -0.014);
+      thMount.add(hipCap);
 
       // Tactical holster on right thigh (sideSign < 0)
       if (sideSign < 0) {
-        const holster = markMesh(new THREE.Mesh(kit.holsterGeo, kit.darkGearMat));
-        holster.position.set(-0.122, -thLen * 0.44, 0.012);
+        const holster = markMesh(new THREE.Mesh(kit.holsterGeo, gearMat));
+        holster.position.set(-0.102, -thLen * 0.44, 0.002);
         thMount.add(holster);
       }
 
@@ -746,12 +761,12 @@ export function createArticulatedSoldier(
       kneeCushion.position.set(sideSign * 0.004, 0.004, 0.064);
       kneeMount.add(kneeCushion);
 
-      const kneePad = markMesh(new THREE.Mesh(kit.kneePadGeo, kit.darkGearMat));
+      const kneePad = markMesh(new THREE.Mesh(kit.kneePadGeo, gearMat));
       kneePad.position.set(sideSign * 0.005, 0.004, 0.082);
       kneeMount.add(kneePad);
 
       for (const sy of [-0.052, 0.046]) {
-        const strap = markMesh(new THREE.Mesh(kit.kneeStrapGeo, kit.darkGearMat));
+        const strap = markMesh(new THREE.Mesh(kit.kneeStrapGeo, gearMat));
         strap.rotation.x = Math.PI / 2;
         strap.scale.set(1.06, 1.0, 0.85);
         strap.position.set(0, sy, -0.002);
@@ -982,8 +997,8 @@ export function createArticulatedSoldier(
     const l2 = E0.distanceTo(W0);
     const dv = T.clone().sub(S);
     const dl = dv.length() || 1e-3;
-    // Prevent hyperextension snap while keeping upright standing height (minBendRad ~ 0.055 rad)
-    const maxReach = Math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * Math.cos(0.055));
+    // Keep full upright standing leg extension without hyperextension snap (minBendRad ~ 0.032 rad)
+    const maxReach = Math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * Math.cos(0.032));
     const minReach = Math.abs(l1 - l2) + 0.015;
     const d = Math.min(Math.max(dl, minReach), Math.min(l1 + l2 - 0.002, maxReach));
     const dr = dv.divideScalar(dl);
@@ -1034,9 +1049,9 @@ export function createArticulatedSoldier(
     curl(+f - 23, CL[+f], -1);
   }
 
-  // === GAIT CYCLE (Realistic Soldier Biomechanics: Weight Shift, Heel-Toe Roll, Loading Knee & Counter-Twist) ===
+  // === GAIT CYCLE & KINEMATICS ===
   const STY = { st: 1, bn: 1, ln: 0, ay: 0, wd: 0.118, cr: 0, sw: 0 };
-  const GS = { ph: Math.random() * 6.28, vx: 0, vz: 0, w: 0, br: Math.random() * 6, fo: 0, hipYaw: 0 };
+  const GS = { ph: Math.random() * 6.28, vx: 0, vz: 0, w: 0, br: Math.random() * 6, fo: 0, hipYaw: 0, strideSign: 1 };
   const OFF = new THREE.Vector3();
   const QX = new THREE.Quaternion();
   const QY = new THREE.Quaternion();
@@ -1084,111 +1099,83 @@ export function createArticulatedSoldier(
     return { pos: -L + 2 * L * jerkU, lift, pitch, s: t, st: 0, loadShock: 0 };
   }
 
-  function gait(dt: number, o: { vx?: number; vz?: number }, ap: number) {
+  function gait(dt: number, o: { vx?: number; vz?: number }, _ap: number) {
     const s = GS;
-    const kk = Math.min(1, dt * 8.5);
-    s.vx += ((o.vx || 0) - s.vx) * kk;
-    s.vz += ((o.vz || 0) - s.vz) * kk;
-    const spd = Math.hypot(s.vx, s.vz);
-    s.w += ((spd > 0.2 ? 1 : 0) - s.w) * Math.min(1, dt * 8.0);
+    const kk = 1 - Math.exp(-9.0 * dt);
+    const rawVz = o.vz || 0;
+    s.vx += (0 - s.vx) * kk;
+    s.vz += (rawVz - s.vz) * kk;
+    const spd = Math.abs(s.vz);
+    const targetW = Math.max(0, Math.min(1, (spd - 0.14) / 0.40));
+    s.w += (targetW - s.w) * (1 - Math.exp(-8.0 * dt));
     s.br += dt * 1.4;
     const W_ = s.w;
-    const dx = spd > 1e-3 ? s.vx / spd : 0;
-    const dz = spd > 1e-3 ? s.vz / spd : 1;
 
-    // Align lower pelvis cleanly along travel vector (forward or controlled backpedal)
-    let targetHipYaw = 0;
-    let strideSign = 1;
-    if (spd > 0.16) {
-      const ang = Math.atan2(s.vx, s.vz);
-      if (Math.cos(ang) >= -0.25) {
-        targetHipYaw = Math.max(-0.85, Math.min(0.85, ang));
-        strideSign = 1;
-      } else {
-        const backAng = Math.atan2(-s.vx, -s.vz);
-        targetHipYaw = Math.max(-0.72, Math.min(0.72, backAng));
-        strideSign = -1;
-      }
-    }
-    s.hipYaw += (targetHipYaw * W_ - s.hipYaw) * Math.min(1, dt * 9.5);
-    const sinH = Math.sin(s.hipYaw);
-    const cosH = Math.cos(s.hipYaw);
+    // Unified strictly-forward body axis lock: feet, knees, pelvis, torso, and head share local +Z.
+    // Smoothly allow backward stepping when vz < 0 (used strictly for short 1-2 step tactical retreats).
+    if (s.strideSign > 0 && s.vz < -0.20) s.strideSign = -1;
+    else if (s.strideSign < 0 && s.vz > -0.05) s.strideSign = 1;
+    const strideSign = s.strideSign;
+    s.hipYaw = 0;
 
-    const K = Math.max(0, Math.min(1, (spd - 2.1) / 3.4));
-    const L = Math.max(0.115, Math.min(0.38, (0.115 + 0.048 * spd) * Math.min(1.08, STY.st)));
-    const duty = Math.max(0.48, Math.min(0.62, 0.62 - (spd - 1.2) * 0.03));
-    const Hh = Math.max(0.028, Math.min(0.102, 0.028 + 0.0135 * spd));
+    const K = strideSign > 0 ? Math.max(0, Math.min(1, (spd - 2.2) / 3.4)) : 0;
+    const rawL = (0.12 + 0.034 * spd) * Math.min(1.06, STY.st);
+    const L = strideSign > 0 ? Math.max(0.12, Math.min(0.28, rawL)) : Math.max(0.11, Math.min(0.19, rawL));
+    const duty = Math.max(0.50, Math.min(0.62, 0.62 - (spd - 1.2) * 0.025));
+    const Hh = strideSign > 0 ? Math.max(0.032, Math.min(0.095, 0.032 + 0.012 * spd)) : Math.max(0.026, Math.min(0.058, 0.026 + 0.008 * spd));
     const phaseRate = (Math.PI * 2 * Math.min(spd, 6.6) * duty) / (2 * L);
     s.ph += phaseRate * dt * (W_ > 0.04 ? 1 : 0);
     const u = s.ph / (Math.PI * 2);
     const A = [ph(u, L, duty, Hh, K), ph(u + 0.5, L, duty, Hh, K)];
 
-    const residualSide = Math.max(-0.022, Math.min(0.022, (dx * cosH - dz * sinH) * 0.022)) * W_;
     const p0x = Pb[0].x;
-    const p0z = Pb[0].z;
     let off = 1e9;
     const tg = [];
     for (let i = 0; i < 2; i++) {
       const sx = i ? -1 : 1;
-      const baseX = sx * STY.wd;
-      const baseZ = BZ - p0z + (i ? -0.028 : 0.032) * (1 - W_);
-      const bx = p0x + cosH * baseX + sinH * baseZ;
-      const bz = p0z - sinH * baseX + cosH * baseZ;
+      const bx = p0x + sx * STY.wd;
+      const bz = BZ + (i ? -0.012 : 0.014) * (1 - W_);
 
-      const hx0 = sx * Pb[2].x - p0x;
-      const hz0 = Pb[2].z - p0z;
-      const hx = p0x + cosH * hx0 + sinH * hz0;
-      const hz = p0z - sinH * hx0 + cosH * hz0;
+      const hx = sx * Pb[2].x;
+      const hz = Pb[2].z;
 
       const a = A[i];
       const stride = a.pos * strideSign * W_;
-      const tx = bx + sinH * stride + cosH * residualSide;
-      const tz = bz + cosH * stride - sinH * residualSide;
+      const tx = bx;
+      const tz = bz + stride;
       const lift = a.lift * W_;
-      const pit = a.pitch * W_ * strideSign;
+      const pit = a.pitch * W_ * (strideSign > 0 ? 1 : 0.55 * strideSign);
       tg.push({ x: tx, y: ANK + lift, z: tz, p: pit, sx });
       if (a.st) off = Math.min(off, need(tx, tz, hx, hz));
     }
     const v = (u * 2) % 1;
     const sf = (v - 2 * duty) / (1 - 2 * duty);
-    if (off > 1e8) off = s.fo + 0.005 * Math.sin(Math.PI * Math.max(0, Math.min(1, sf)));
+    if (off > 1e8) off = s.fo + 0.004 * Math.sin(Math.PI * Math.max(0, Math.min(1, sf)));
     else s.fo = off;
 
-    // Upright athletic posture: natural loading-response knee shock absorption + subtle mid-stance vault (no crouching!)
-    const reachNeed = Math.min(0, Math.max(-0.078, off));
-    const strideSquat = -(0.004 * W_ + 0.012 * K * W_);
-    const loadShock = (0.011 + 0.016 * K) * Math.max(A[0].loadShock, A[1].loadShock) * W_;
-    const stepBounce = (0.005 + 0.012 * K) * Math.min(1.0, STY.bn) * 0.5 * (1 - Math.cos(4 * Math.PI * u)) * W_;
-    off = Math.max(-0.095, Math.min(reachNeed, strideSquat) - loadShock - stepBounce * 0.7);
+    // Full upright standing height: gentle extension follow-through only, zero crouch-squat drop
+    const reachNeed = Math.min(0, Math.max(-0.028, off));
+    const loadShock = (0.004 + 0.006 * K) * Math.max(A[0].loadShock, A[1].loadShock) * W_;
+    off = Math.max(-0.032, reachNeed - loadShock);
 
-    // Lateral weight shift over planted stance foot + frontal-plane pelvic drop on swing side
     const wL = A[0].st ? Math.sin(Math.PI * A[0].s) : 0;
     const wR = A[1].st ? Math.sin(Math.PI * A[1].s) : 0;
     const latWeight = wL - wR;
-    const localSway = (0.021 + 0.008 * K) * latWeight * W_ + 0.0018 * Math.sin(s.br * 0.45) * (1 - W_);
-    const swayX = cosH * localSway;
-    const swayZ = -sinH * localSway;
-    const pelvicRoll = (0.046 + 0.018 * K) * latWeight * W_;
+    const swayX = (0.014 + 0.006 * K) * latWeight * W_ + 0.0014 * Math.sin(s.br * 0.45) * (1 - W_);
+    const swayZ = 0;
+    const pelvicRoll = (0.024 + 0.01 * K) * latWeight * W_;
 
-    // Pelvic yaw follows forward-swinging hip; upper torso counter-rotates smoothly to keep aim stabilized
-    const strideFrac = (A[0].pos - A[1].pos) / Math.max(0.01, 2 * L);
-    const pelvicStrideYaw = -strideFrac * strideSign * (0.075 + 0.055 * K) * W_;
-
-    // Athletic forward combat sprint lean (upright walk -> energetic sprint forward drive)
-    const lean =
-      (0.032 + 0.055 * Math.min(spd, 3.2) / 3.2 + 0.098 * K) * W_ +
-      0.01 * ap +
-      Math.max(-0.01, Math.min(0.025, STY.ln)) +
-      Math.sin(s.br) * 0.0018;
-    const yaw = (fpv ? 0 : -0.08 * ap) - pelvicStrideYaw * 0.25;
+    // Upright athletic posture facing strictly forward (+Z)
+    const leanDrive = strideSign > 0 ? (0.018 + 0.032 * Math.min(spd, 3.2) / 3.2 + 0.045 * K) * W_ : 0.008 * W_;
+    const lean = leanDrive + Math.max(-0.005, Math.min(0.015, STY.ln)) + Math.sin(s.br) * 0.0012;
     return {
       off,
       swayX,
       swayZ,
       lean,
-      yaw,
-      hipYaw: s.hipYaw,
-      pelvicStrideYaw,
+      yaw: 0,
+      hipYaw: 0,
+      pelvicStrideYaw: 0,
       pelvicRoll,
       K,
       tg,
@@ -1402,6 +1389,7 @@ export function createArticulatedSoldier(
         lean = G_.lean;
         pelvicRoll = G_.pelvicRoll;
       }
+
       QPHead.setFromAxisAngle(VY, G_ ? G_.hipYaw : 0);
       QP.setFromAxisAngle(VY, G_ ? G_.hipYaw + G_.pelvicStrideYaw : 0);
       QZ.setFromAxisAngle(VZ, pelvicRoll);
@@ -1412,7 +1400,7 @@ export function createArticulatedSoldier(
       QY.setFromAxisAngle(VY, yaw);
       QZ.setFromAxisAngle(VZ, -pelvicRoll * 0.35);
       QY.multiply(QZ);
-      QX.setFromAxisAngle(AXX, lean);
+      QX.setFromAxisAngle(AXX, lean - kick * 0.10);
       QY.multiply(QX);
       frame(off, QP, QY);
       QTi.copy(QY).invert();
@@ -1422,8 +1410,8 @@ export function createArticulatedSoldier(
         for (let i = 0; i < 2; i++) {
           const t = G_.tg[i];
           T1.set(t.x, t.y, t.z);
-          // Knee tracks cleanly along travel heading with natural ~4 deg anatomical toe-out
-          HK.set(t.sx * 0.072, 0, 1.0).applyQuaternion(QPHead).normalize();
+          // Knees and boots track strictly straight ahead along local +Z
+          HK.set(0, 0, 1.0).applyQuaternion(QPHead).normalize();
           if (i) leg(5, 6, 7, T1, HK, t.p, QPHead, QP);
           else leg(2, 3, 4, T1, HK, t.p, QPHead, QP);
         }

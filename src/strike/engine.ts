@@ -140,6 +140,8 @@ interface BotEntity {
   sz?: number;
   waitT?: number;
   scan?: number;
+  avS?: number;
+  avT?: number;
 }
 
 interface GrenadeEntity {
@@ -892,6 +894,55 @@ export class StrikeEngine {
     b.g.rotation.y += d * Math.min(1, dt * 14);
   }
 
+  private steerWall(b: BotEntity, dx: number, dz: number, dt: number): { x: number; z: number; blocked: boolean } {
+    const bp = b.g.position;
+    const r = 0.46;
+    const c0 = this.env.probeWall(bp.x, bp.z, bp.y, dx, dz, 2.1, r);
+    const wA = 0.44;
+    const cw = Math.cos(wA);
+    const sw = Math.sin(wA);
+    const cL = this.env.probeWall(bp.x, bp.z, bp.y, dx * cw + dz * sw, -dx * sw + dz * cw, 1.55, r);
+    const cR = this.env.probeWall(bp.x, bp.z, bp.y, dx * cw - dz * sw, dx * sw + dz * cw, 1.55, r);
+
+    if (c0 > 1.7 && cL > 1.2 && cR > 1.2) {
+      b.avT = Math.max(0, (b.avT || 0) - dt);
+      if ((b.avT || 0) <= 0) b.avS = 0;
+      return { x: dx, z: dz, blocked: false };
+    }
+
+    const candAngles = [0.55, -0.55, 0.98, -0.98, 1.44, -1.44, 1.98, -1.98];
+    let bestScore = -1e9;
+    let bestX = dx;
+    let bestZ = dz;
+    let bestSign = 1;
+    let bestClear = c0;
+
+    for (const a of candAngles) {
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const rx = dx * ca + dz * sa;
+      const rz = -dx * sa + dz * ca;
+      const clr = this.env.probeWall(bp.x, bp.z, bp.y, rx, rz, 2.8, r);
+      const sgn = a >= 0 ? 1 : -1;
+      const persist = (b.avT || 0) > 0 && b.avS === sgn ? 0.9 : 0;
+      const score = clr + ca * 0.7 + persist - (clr < 0.65 ? 3.5 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        bestX = rx;
+        bestZ = rz;
+        bestSign = sgn;
+        bestClear = clr;
+      }
+    }
+
+    if (bestClear < 0.45) {
+      return { x: 0, z: 0, blocked: true };
+    }
+    b.avS = bestSign;
+    b.avT = 0.95;
+    return { x: bestX, z: bestZ, blocked: false };
+  }
+
   private follow(b: BotEntity, dt: number, sp: number): boolean {
     const p = b.path[0];
     if (!p) return false;
@@ -901,8 +952,16 @@ export class StrikeEngine {
       return true;
     }
     d.normalize();
-    b.g.position.addScaledVector(d, sp * dt);
-    this.turn(b, Math.atan2(d.x, d.z), dt);
+    const st = this.steerWall(b, d.x, d.z, dt);
+    if (st.blocked) {
+      b.path = [];
+      b.goal = null;
+      b.rp = 0;
+      return false;
+    }
+    b.g.position.x += st.x * sp * dt;
+    b.g.position.z += st.z * sp * dt;
+    this.turn(b, Math.atan2(st.x, st.z), dt);
     this.env.collide(b.g.position, 0.4, b.g.position.y);
     return true;
   }
@@ -1053,21 +1112,43 @@ export class StrikeEngine {
         b.sd = -b.sd;
         b.sdt = (1 + Math.random() * 1.5) / b.ps.sf;
       }
-      bp.addScaledVector(perp, dt);
-      this.env.collide(bp, 0.4, bp.y);
-      mvg = true;
+      const pLen = Math.hypot(perp.x, perp.z);
+      let canStrafe = pLen > 0.05;
+      if (canStrafe) {
+        const clr = this.env.probeWall(bp.x, bp.z, bp.y, perp.x / pLen, perp.z / pLen, 0.95, 0.44);
+        if (clr < 0.72) {
+          b.sd = -b.sd;
+          b.sdt = 0.9 / b.ps.sf;
+          perp.set(-dv.z, 0, dv.x).multiplyScalar(b.sd * sp * 0.55 * b.ps.mv);
+          if (!kn) {
+            if (d > b.pref + 3) perp.addScaledVector(dv, sp * 0.6);
+            else if (d < b.pref - 3) perp.addScaledVector(dv, -sp * 0.5);
+          }
+          const pLen2 = Math.hypot(perp.x, perp.z);
+          if (pLen2 <= 0.05 || this.env.probeWall(bp.x, bp.z, bp.y, perp.x / pLen2, perp.z / pLen2, 0.85, 0.44) < 0.62) {
+            canStrafe = false;
+          }
+        }
+      }
+      if (canStrafe) {
+        bp.addScaledVector(perp, dt);
+        this.env.collide(bp, 0.4, bp.y);
+        mvg = true;
+      }
     } else if (b.path.length) {
       mvg = this.follow(b, dt, sp);
     }
 
     if (mvg && !b.tgt) {
       b.sk = (b.sk || 0) + dt;
-      if (b.sk > 1.2) {
-        if (Math.hypot(bp.x - (b.sx || 0), bp.z - (b.sz || 0)) < 0.5) {
+      if (b.sk > 0.45) {
+        if (Math.hypot(bp.x - (b.sx || 0), bp.z - (b.sz || 0)) < 0.22) {
           b.path = [];
           b.rp = 0;
           b.goal = null;
           b.mem = null;
+          b.avS = b.avS ? -b.avS : 1;
+          b.avT = 0.8;
         }
         b.sx = bp.x;
         b.sz = bp.z;
@@ -1127,14 +1208,19 @@ export class StrikeEngine {
 
     if (b.scan && !b.tgt) b.g.rotation.y += Math.sin(t * 0.9 + b.i * 2) * dt * 0.5;
     b.sl = Math.max(0, (b.sl || 0) - dt * 2.6);
-    b.wp += mvg ? dt * 8 : 0;
+    const ry = b.g.rotation.y;
+    const safeDt = Math.max(dt, 1e-4);
+    const rawWx = (bp.x - b.px) / safeDt;
+    const rawWz = (bp.z - b.pz) / safeDt;
+    const actualSpd = Math.hypot(rawWx, rawWz);
+    const movingOnGround = actualSpd >= 0.22;
+    const wx = movingOnGround ? rawWx : 0;
+    const wz = movingOnGround ? rawWz : 0;
+    b.wp += mvg && movingOnGround ? dt * 8 : 0;
     b.ap += ((aimPose && b.tgt ? 1 : 0) - b.ap) * Math.min(1, dt * 8);
     b.kick = Math.max(0, b.kick - dt * 8);
     b.fl -= dt;
 
-    const ry = b.g.rotation.y;
-    const wx = (bp.x - b.px) / dt;
-    const wz = (bp.z - b.pz) / dt;
     b.px = bp.x;
     b.pz = bp.z;
     b.sol.update({

@@ -36,6 +36,7 @@ const ROLE_VISUALS: Record<
     vestTint?: number;
     chevronColor: number;
     chevronEmissive: number;
+    visorColor: number;
     accentEmissive?: number;
   }
 > = {
@@ -44,106 +45,172 @@ const ROLE_VISUALS: Record<
     type: 'R',
     gunId: 'm4a1',
     variant: 0,
-    uniformTint: 0x1e56ad,
-    vestTint: 0x161c26,
-    chevronColor: 0x3b9eff,
-    chevronEmissive: 0x0b4894,
+    uniformTint: 0x1a68eb,
+    vestTint: 0x1044b5,
+    chevronColor: 0x45c4ff,
+    chevronEmissive: 0x1482e0,
+    visorColor: 0x45c4ff,
   },
   medic: {
     team: 'CT',
     type: 'A',
     gunId: 'mp5',
     variant: 1,
-    uniformTint: 0x2260bd,
-    vestTint: 0x171f2b,
-    chevronColor: 0x55bbff,
-    chevronEmissive: 0x0d529e,
+    uniformTint: 0x1e73f5,
+    vestTint: 0x124ec4,
+    chevronColor: 0x45c4ff,
+    chevronEmissive: 0x1482e0,
+    visorColor: 0x45c4ff,
   },
   red_standard: {
     team: 'T',
     type: 'R',
     gunId: 'ak47',
     variant: 0,
-    uniformTint: 0xb01e1e,
-    vestTint: 0x1e1618,
-    chevronColor: 0xff2b2b,
-    chevronEmissive: 0x7a0c0c,
+    uniformTint: 0xd62020,
+    vestTint: 0x8a1111,
+    chevronColor: 0xff3b30,
+    chevronEmissive: 0xc81610,
+    visorColor: 0xff382e,
   },
   normal: {
     team: 'T',
     type: 'R',
     gunId: 'galil',
     variant: 1,
-    uniformTint: 0xa81c1c,
-    vestTint: 0x1f1719,
-    chevronColor: 0xff342b,
-    chevronEmissive: 0x730e09,
+    uniformTint: 0xc71b1b,
+    vestTint: 0x820f0f,
+    chevronColor: 0xff3b30,
+    chevronEmissive: 0xc81610,
+    visorColor: 0xff382e,
   },
   runner: {
     team: 'T',
     type: 'A',
     gunId: 'glock',
     variant: 2,
-    uniformTint: 0xc92626,
-    vestTint: 0x221719,
-    chevronColor: 0xff4d24,
-    chevronEmissive: 0x821808,
+    uniformTint: 0xeb2b23,
+    vestTint: 0x961414,
+    chevronColor: 0xff4538,
+    chevronEmissive: 0xd41a10,
+    visorColor: 0xff4538,
   },
   sniper: {
     team: 'T',
     type: 'S',
     gunId: 'awp',
     variant: 1,
-    uniformTint: 0x911820,
-    vestTint: 0x1c1518,
-    chevronColor: 0xff2a4e,
-    chevronEmissive: 0x750a22,
+    uniformTint: 0xb51818,
+    vestTint: 0x750e0e,
+    chevronColor: 0xff3038,
+    chevronEmissive: 0xb81018,
+    visorColor: 0xff3038,
   },
   shielded: {
     team: 'T',
     type: 'R',
     gunId: 'p90',
     variant: 0,
-    uniformTint: 0xa81a1a,
-    vestTint: 0x1d1619,
-    chevronColor: 0xff3b2f,
-    chevronEmissive: 0x7a0d0a,
+    uniformTint: 0xd11d1d,
+    vestTint: 0x851010,
+    chevronColor: 0xff3b30,
+    chevronEmissive: 0xc81610,
+    visorColor: 0xff3b30,
   },
   boss: {
-    team: 'CT',
+    team: 'T',
     type: 'R',
     gunId: 'negev',
     variant: 0,
-    uniformTint: 0x9e151b,
-    vestTint: 0x1f1014,
-    chevronColor: 0xff2222,
-    chevronEmissive: 0x990c0c,
-    accentEmissive: 0x4a0606,
+    uniformTint: 0xb81218,
+    vestTint: 0x7a0c10,
+    chevronColor: 0xff2838,
+    chevronEmissive: 0xd91018,
+    visorColor: 0xff2a22,
+    accentEmissive: 0x4a060a,
   },
 };
+
+function attachFactionVisor(rig: SoldierRig, role: SoldierRole, visorColor: number) {
+  const headBone = rig.bones[10];
+  if (!headBone || role === 'boss') return;
+  const visorMat = new THREE.MeshStandardMaterial({
+    color: visorColor,
+    emissive: visorColor,
+    emissiveIntensity: 0.62,
+    roughness: 0.28,
+    metalness: 0.2,
+    envMapIntensity: 0.35,
+  });
+
+  if (role === 'sniper') {
+    const housingMat = new THREE.MeshStandardMaterial({
+      color: 0x15181e,
+      roughness: 0.48,
+      metalness: 0.65,
+      envMapIntensity: 0.35,
+    });
+    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.042, 10), housingMat);
+    housing.rotation.x = Math.PI / 2;
+    housing.position.set(0.038, 0.165, 0.118);
+    housing.userData.isHead = true;
+    headBone.add(housing);
+
+    const optic = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.045, 10), visorMat);
+    optic.rotation.x = Math.PI / 2;
+    optic.position.set(0.038, 0.165, 0.12);
+    optic.userData.isHead = true;
+    headBone.add(optic);
+    return;
+  }
+
+  if (role === 'runner') {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.114, 0.114, 0.024, 16, 1, true), visorMat);
+    band.position.set(0, 0.162, 0.01);
+    band.userData.isHead = true;
+    headBone.add(band);
+    return;
+  }
+
+  const visor = new THREE.Mesh(createRoundedBox(0.122, 0.02, 0.026, 0.004, 1), visorMat);
+  visor.position.set(0, 0.162, 0.12);
+  visor.userData.isHead = true;
+  headBone.add(visor);
+}
 
 function attachMedicBadge(rig: SoldierRig) {
   const chestBone = rig.bones[9];
   const headBone = rig.bones[10];
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf0f4f8, roughness: 0.5, metalness: 0.05 });
-  const redCrossMat = new THREE.MeshStandardMaterial({ color: 0xee2222, emissive: 0x440000, emissiveIntensity: 0.35, roughness: 0.4 });
+  const whiteMat = new THREE.MeshStandardMaterial({
+    color: 0xdfe7ee,
+    roughness: 0.68,
+    metalness: 0.04,
+    envMapIntensity: 0.2,
+  });
+  const medCrossMat = new THREE.MeshStandardMaterial({
+    color: 0x2ee68a,
+    emissive: 0x14a862,
+    emissiveIntensity: 0.55,
+    roughness: 0.38,
+    envMapIntensity: 0.25,
+  });
 
   if (chestBone) {
     const patch = new THREE.Mesh(createRoundedBox(0.12, 0.12, 0.022, 0.004, 1), whiteMat);
     patch.position.set(0, 0.07, -0.214);
     chestBone.add(patch);
 
-    const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.024, 0.01), redCrossMat);
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.024, 0.01), medCrossMat);
     hBar.position.set(0, 0.07, -0.226);
     chestBone.add(hBar);
 
-    const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.076, 0.01), redCrossMat);
+    const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.076, 0.01), medCrossMat);
     vBar.position.set(0, 0.07, -0.226);
     chestBone.add(vBar);
   }
   if (headBone) {
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.112, 0.026, 16, 1, true), whiteMat);
-    band.position.set(0, 0.155, 0.012);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.112, 0.024, 16, 1, true), whiteMat);
+    band.position.set(0, 0.145, 0.012);
     headBone.add(band);
   }
 }
@@ -154,29 +221,24 @@ function attachRiotShield(rig: SoldierRig) {
   if (!leftForearm) return;
 
   const shieldGroup = new THREE.Group();
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0x272d35, roughness: 0.38, metalness: 0.78, envMapIntensity: 1.1 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x16191e, roughness: 0.55, metalness: 0.45 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x701216, roughness: 0.46, metalness: 0.52, envMapIntensity: 0.4 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x45090b, roughness: 0.56, metalness: 0.36, envMapIntensity: 0.3 });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x1b3044,
-    roughness: 0.1,
-    metalness: 0.15,
+    color: 0x4d181b,
+    roughness: 0.16,
+    metalness: 0.12,
     transparent: true,
-    opacity: 0.75,
-    clearcoat: 1,
+    opacity: 0.78,
+    clearcoat: 0.35,
+    envMapIntensity: 0.42,
   });
   const stripeMat = new THREE.MeshStandardMaterial({
-    color: 0xdc2626,
-    emissive: 0x660909,
-    emissiveIntensity: 0.32,
+    color: 0xff3828,
+    emissive: 0xcc180c,
+    emissiveIntensity: 0.62,
     roughness: 0.42,
-    metalness: 0.2,
-  });
-  const redBandMat = new THREE.MeshStandardMaterial({
-    color: 0xff3b30,
-    emissive: 0x7f1111,
-    emissiveIntensity: 0.35,
-    roughness: 0.42,
-    metalness: 0.25,
+    metalness: 0.18,
+    envMapIntensity: 0.25,
   });
 
   const body = new THREE.Mesh(createRoundedBox(0.56, 1.08, 0.045, 0.012, 2), steelMat);
@@ -196,11 +258,11 @@ function attachRiotShield(rig: SoldierRig) {
   viewportGlass.position.set(0, 0.28, 0.006);
   shieldGroup.add(viewportGlass);
 
-  const topStripe = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.042, 0.05), redBandMat);
+  const topStripe = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.036, 0.05), stripeMat);
   topStripe.position.set(0, 0.44, 0.004);
   shieldGroup.add(topStripe);
 
-  const warnStripe = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.052, 0.05), stripeMat);
+  const warnStripe = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.044, 0.05), stripeMat);
   warnStripe.position.set(0, -0.34, 0.004);
   shieldGroup.add(warnStripe);
 
@@ -212,13 +274,20 @@ function attachRiotShield(rig: SoldierRig) {
 
 function attachBossArmor(rig: SoldierRig) {
   const plateMat = new THREE.MeshStandardMaterial({
-    color: 0x3b1418,
-    emissive: 0x3a0606,
-    emissiveIntensity: 0.45,
-    roughness: 0.34,
-    metalness: 0.72,
+    color: 0x821016,
+    emissive: 0x5c080e,
+    emissiveIntensity: 0.34,
+    roughness: 0.42,
+    metalness: 0.52,
+    envMapIntensity: 0.38,
   });
-  const glowMat = new THREE.MeshBasicMaterial({ color: 0xff3322 });
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: 0xff382e,
+    emissive: 0xff2218,
+    emissiveIntensity: 0.78,
+    roughness: 0.32,
+    envMapIntensity: 0.28,
+  });
 
   for (const shIdx of [13, 36]) {
     const b = rig.bones[shIdx];
@@ -227,11 +296,28 @@ function attachBossArmor(rig: SoldierRig) {
     pauldron.position.set(0, 0.02, 0);
     pauldron.castShadow = true;
     b.add(pauldron);
+
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(0.172, 0.018, 0.172), glowMat);
+    trim.position.set(0, 0.05, 0);
+    b.add(trim);
+  }
+
+  const chestBone = rig.bones[9];
+  if (chestBone) {
+    const coreRing = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.024, 16), plateMat);
+    coreRing.rotation.x = Math.PI / 2;
+    coreRing.position.set(0, 0.08, 0.185);
+    chestBone.add(coreRing);
+
+    const coreGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.028, 16), glowMat);
+    coreGlow.rotation.x = Math.PI / 2;
+    coreGlow.position.set(0, 0.08, 0.188);
+    chestBone.add(coreGlow);
   }
 
   const headBone = rig.bones[10];
   if (headBone) {
-    const visorStrip = new THREE.Mesh(createRoundedBox(0.14, 0.025, 0.03, 0.004, 1), glowMat);
+    const visorStrip = new THREE.Mesh(createRoundedBox(0.145, 0.026, 0.032, 0.004, 1), glowMat);
     visorStrip.position.set(0, 0.165, 0.125);
     visorStrip.userData.isHead = true;
     headBone.add(visorStrip);
@@ -265,6 +351,7 @@ export function createWaveSoldierActor(
     rig.setStyle({ st: 0.96, bn: 0.78, ln: 0.02, wd: 0.136, sw: 0 });
   }
 
+  attachFactionVisor(rig, role, cfg.visorColor);
   if (role === 'medic') attachMedicBadge(rig);
   if (role === 'shielded') attachRiotShield(rig);
   if (role === 'boss') attachBossArmor(rig);
@@ -292,18 +379,19 @@ export function createWaveSoldierActor(
       if (existing) return existing;
       if (m instanceof THREE.MeshStandardMaterial) {
         const c = m.clone();
+        c.envMapIntensity = Math.min(c.envMapIntensity ?? 1, 0.35);
         if (isChevron) {
           c.color.setHex(cfg.chevronColor);
           c.emissive.setHex(cfg.chevronEmissive);
-          c.emissiveIntensity = 0.42;
+          c.emissiveIntensity = 0.62;
         } else if (!obj.userData.isHead && cfg.uniformTint && m.roughness > 0.78 && m.metalness < 0.06) {
-          c.color.lerp(new THREE.Color(cfg.uniformTint), 0.72);
-        } else if (!obj.userData.isHead && cfg.vestTint && m.roughness > 0.68 && m.roughness < 0.79) {
-          c.color.lerp(new THREE.Color(cfg.vestTint), 0.75);
+          c.color.lerp(new THREE.Color(cfg.uniformTint), 0.60);
+        } else if (!obj.userData.isHead && cfg.vestTint && m.roughness > 0.66 && m.roughness < 0.79) {
+          c.color.lerp(new THREE.Color(cfg.vestTint), 0.65);
         }
         if (cfg.accentEmissive && !obj.userData.isHead && !isChevron) {
           c.emissive.setHex(cfg.accentEmissive);
-          c.emissiveIntensity = 0.2;
+          c.emissiveIntensity = 0.18;
         }
         clonedMap.set(cacheKey, c);
         flashMats.push({
@@ -402,10 +490,10 @@ export function createWaveSoldierActor(
     updateMotion(dt: number, worldVx: number, worldVz: number, yaw: number, kick: number) {
       const sin = Math.sin(yaw);
       const cos = Math.cos(yaw);
-      // In Three.js right-handed rotation.y = yaw, local +Z = (sin, 0, cos), local +X = (cos, 0, -sin)
+      // In Three.js right-handed rotation.y = yaw, local +Z = (sin, 0, cos).
+      // Forward/backward only along body axis (zero sideways stepping).
       const localVz = worldVx * sin + worldVz * cos;
-      const localVx = worldVx * cos - worldVz * sin;
-      rig.update({ dt, vx: localVx, vz: localVz, ap: 1, kick, ra: 0 });
+      rig.update({ dt, vx: 0, vz: localVz, ap: 1, kick, ra: 0 });
     },
     startRagdoll(v0: THREE.Vector3, impulse: THREE.Vector3) {
       hpGroup.visible = false;

@@ -9,6 +9,7 @@ export interface Dust2Environment {
   update: (dt: number, focusPos: THREE.Vector3) => void;
   groundAt: (x: number, y: number, z: number) => number | null;
   collide: (p: THREE.Vector3, r: number, feet: number) => void;
+  probeWall: (x: number, z: number, feet: number, dirX: number, dirZ: number, maxDist: number, r: number) => number;
   los: (a: THREE.Vector3, b: THREE.Vector3) => boolean;
   nodeAt: (p: THREE.Vector3) => number;
   rndCell: () => THREE.Vector3;
@@ -378,6 +379,46 @@ export function buildDust2Environment(
     }
   }
 
+  function probeWall(
+    x: number,
+    z: number,
+    feet: number,
+    dirX: number,
+    dirZ: number,
+    maxDist: number,
+    r: number
+  ): number {
+    const r2 = r * r;
+    const steps = 6;
+    for (let step = 1; step <= steps; step++) {
+      const dist = (maxDist * step) / steps;
+      const px = x + dirX * dist;
+      const pz = z + dirZ * dist;
+      const gx = Math.floor(px / CZ);
+      const gz = Math.floor(pz / CZ);
+      for (let i = gx - 1; i <= gx + 1; i++) {
+        for (let j = gz - 1; j <= gz + 1; j++) {
+          const L = SG[`${i},${j}`];
+          if (!L) continue;
+          for (const s of L) {
+            if (s[5] < feet + 0.62 || s[4] > feet + 1.6) continue;
+            const ex = s[2] - s[0];
+            const ez = s[3] - s[1];
+            const L2 = ex * ex + ez * ez || 1e-6;
+            let t = ((px - s[0]) * ex + (pz - s[1]) * ez) / L2;
+            t = Math.max(0, Math.min(1, t));
+            const dx = px - (s[0] + ex * t);
+            const dz = pz - (s[1] + ez * t);
+            if (dx * dx + dz * dz < r2) {
+              return Math.max(0, dist - r * 0.45);
+            }
+          }
+        }
+      }
+    }
+    return maxDist;
+  }
+
   // 4. Raycast ground height & line-of-sight
   const gray = new THREE.Raycaster();
   const gdn = new THREE.Vector3(0, -1, 0);
@@ -562,6 +603,7 @@ export function buildDust2Environment(
     update,
     groundAt,
     collide,
+    probeWall,
     los,
     nodeAt,
     rndCell,

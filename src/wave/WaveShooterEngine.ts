@@ -171,12 +171,24 @@ interface BotActor {
   target: BotActor | EnemyActor | null;
   targetIsPlayer: boolean;
   targetTimer: number;
-  strafeDir: number;
+  losClear: boolean;
+  losTimer: number;
+  inCombatBand: boolean;
+  strafeDir: -1 | 0 | 1;
+  strafeBlend: number;
   strafeTimer: number;
+  avoidSign: -1 | 0 | 1;
+  avoidTimer: number;
+  burstTimer: number;
+  burstCooldown: number;
+  backstepCooldown: number;
+  backstepDistLeft: number;
   fireCooldown: number;
   hitFlash: number;
   muzzleT: number;
   kick: number;
+  steerVx: number;
+  steerVz: number;
   vx: number;
   vz: number;
   lastHitDir: THREE.Vector3;
@@ -201,8 +213,18 @@ interface EnemyActor {
   contactRate: number;
   contactCooldown: number;
   headshotOnly: boolean;
-  strafeDir: number;
+  losClear: boolean;
+  losTimer: number;
+  inCombatBand: boolean;
+  strafeDir: -1 | 0 | 1;
+  strafeBlend: number;
   strafeTimer: number;
+  avoidSign: -1 | 0 | 1;
+  avoidTimer: number;
+  burstTimer: number;
+  burstCooldown: number;
+  backstepCooldown: number;
+  backstepDistLeft: number;
   hitFlash: number;
   fireCooldown: number;
   targetIsPlayer: boolean;
@@ -210,6 +232,8 @@ interface EnemyActor {
   actor: WaveSoldierActor;
   muzzleT: number;
   kick: number;
+  steerVx: number;
+  steerVz: number;
   vx: number;
   vz: number;
   lastHitDir: THREE.Vector3;
@@ -272,16 +296,16 @@ export class WaveShooterEngine {
     released: false,
   };
   private muzzleFlashes: Record<string, THREE.Mesh> = {};
+  private adsTargets: Record<string, THREE.Vector3> = {};
   private vmFlashLight: THREE.PointLight;
   private vmFlashTimer = 0;
   private vmKick = 0;
+  private vmRecoilZ = 0;
+  private vmRecoilRotX = 0;
+  private adsBlend = 0;
   private drawTimer = 0;
   private inspectTimer = 0;
-  private meleeTimer = 0;
-  private meleeDuration = 0.42;
-  private meleeHeavy = false;
-  private rightLatch = false;
-  private lastWeaponIndex = 2;
+  private lastWeaponIndex = 1;
   private camShake = 0;
   private wState = {
     index: 0,
@@ -396,7 +420,7 @@ export class WaveShooterEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMappingExposure = 0.92;
     this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.8));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
@@ -409,19 +433,19 @@ export class WaveShooterEngine {
     this.container.appendChild(canvas);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xdcc6a4);
-    this.scene.fog = new THREE.FogExp2(0xd8c3a5, 0.0085);
+    this.scene.background = new THREE.Color(0xcbd9e6);
+    this.scene.fog = new THREE.FogExp2(0xcbd9e6, 0.0068);
     this.camera = new THREE.PerspectiveCamera(80, window.innerWidth / window.innerHeight, 0.35, 360);
     this.scene.add(this.camera);
 
     this.vmScene = new THREE.Scene();
-    this.vmCamera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.04, 16);
-    this.vmScene.add(new THREE.HemisphereLight(0xdbe8f8, 0x705d45, 0.92));
-    const vmDir = new THREE.DirectionalLight(0xfff1d8, 1.55);
-    vmDir.position.set(0.95, 1.35, 0.85);
+    this.vmCamera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.03, 16);
+    this.vmScene.add(new THREE.HemisphereLight(0xd4e2f4, 0x454d58, 0.76));
+    const vmDir = new THREE.DirectionalLight(0xfff2dc, 1.42);
+    vmDir.position.set(0.95, 1.45, 0.95);
     this.vmScene.add(vmDir);
-    const vmFill = new THREE.DirectionalLight(0x9ab8e0, 0.52);
-    vmFill.position.set(-1.25, 0.65, -0.55);
+    const vmFill = new THREE.DirectionalLight(0x7aa2d8, 0.42);
+    vmFill.position.set(-1.35, 0.75, -0.45);
     this.vmScene.add(vmFill);
 
     // Subtle studio reflection map for metallic weapons & shields without washing out terrain
@@ -437,9 +461,9 @@ export class WaveShooterEngine {
       // ignore environment map failure on constrained WebGL contexts
     }
 
-    // Mobile FPS calibrated outdoor Dust 2 lighting (zero bloom / zero overexposure)
-    this.scene.add(new THREE.HemisphereLight(0xbcd8f8, 0x9b7c56, 0.85));
-    this.sun = new THREE.DirectionalLight(0xfff0d4, 2.25);
+    // Balanced outdoor tactical arena lighting (no blown-out specular highlights)
+    this.scene.add(new THREE.HemisphereLight(0xcbe0f7, 0x525c66, 0.78));
+    this.sun = new THREE.DirectionalLight(0xfff1d8, 1.72);
     this.sun.position.set(24, 42, 16);
     this.sun.castShadow = !this.isSoftwareGl;
     const shadowSize = this.isSoftwareGl ? 1024 : 2048;
@@ -450,23 +474,23 @@ export class WaveShooterEngine {
     this.sun.shadow.camera.bottom = -45;
     this.sun.shadow.camera.near = 4;
     this.sun.shadow.camera.far = 155;
-    this.sun.shadow.bias = -0.0007;
-    this.sun.shadow.normalBias = 0.035;
+    this.sun.shadow.bias = -0.0009;
+    this.sun.shadow.normalBias = 0.045;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
 
-    const bounceLight = new THREE.DirectionalLight(0xdfbc8c, 0.42);
+    const bounceLight = new THREE.DirectionalLight(0x88add8, 0.36);
     bounceLight.position.set(-28, 18, -22);
     this.scene.add(bounceLight);
 
-    // Wave Shooter arena layout upgraded with Dust 2 photographic PBR textures & rocks
+    // Unified procedural PBR tactical arena
     this.arena = buildWaveArena(this.scene, this.renderer, this.audio, this.assets.dtexImages, this.isSoftwareGl);
     this.raycastTargets = [...this.arena.solids];
 
-    // Setup viewmodel weapons (gunPivot rotates +Z-facing asset by PI -> -Z downrange) + tactical arms
+    // Lowered unobstructed tactical viewmodel framing (clear center viewport + clean 3/4 side silhouette)
     this.vmGroup = new THREE.Group();
-    this.vmGroup.position.set(0.118, -0.162, -0.460);
-    this.vmGroup.rotation.set(0.032, -0.152, -0.022);
+    this.vmGroup.position.set(0.170, -0.208, -0.552);
+    this.vmGroup.rotation.set(-0.012, 0.085, -0.032);
     this.vmScene.add(this.vmGroup);
 
     this.vmFlashLight = new THREE.PointLight(0xffbe55, 0, 8, 2);
@@ -480,16 +504,23 @@ export class WaveShooterEngine {
       const inner = srcModel ? srcModel.clone(true) : new THREE.Group();
       gunPivot.add(inner);
       gunPivot.rotation.y = Math.PI;
-      gunPivot.scale.setScalar(w.vmScale);
       holder.add(gunPivot);
 
       const armsRig = createFirstPersonArmsRig(w);
       holder.add(armsRig.root);
       this.armsRigs[w.key] = armsRig;
 
+      // Scale holder uniformly so gun + tactical hands stay 1:1 locked together at standardized class size
+      holder.scale.setScalar(w.vmScale);
       holder.visible = false;
       this.vmGroup.add(holder);
       this.weaponModels[w.key] = holder;
+
+      const sOff = srcModel?.userData?.sightOffset as THREE.Vector3 | undefined;
+      const sx = (sOff ? sOff.x : 0) * w.vmScale;
+      const sy = (sOff ? sOff.y : 0.08) * w.vmScale;
+      const sz = (sOff ? sOff.z : 0) * w.vmScale;
+      this.adsTargets[w.key] = new THREE.Vector3(sx, -sy, (w.adsZ ?? -0.22) + sz);
 
       const flash = new THREE.Mesh(
         new THREE.PlaneGeometry(0.28, 0.28),
@@ -502,7 +533,8 @@ export class WaveShooterEngine {
           depthTest: false,
         })
       );
-      flash.position.set(0, 0.02, -w.muzzle);
+      const muzzleExtend = typeof srcModel?.userData?.muzzleExtend === 'number' ? srcModel.userData.muzzleExtend : 0;
+      flash.position.set(0, 0.02, -(w.muzzle + muzzleExtend));
       holder.add(flash);
       this.muzzleFlashes[w.key] = flash;
     });
@@ -551,6 +583,7 @@ export class WaveShooterEngine {
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
         opacity: 0.95,
       });
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
@@ -627,7 +660,8 @@ export class WaveShooterEngine {
         transparent: true,
         depthWrite: false,
         polygonOffset: true,
-        polygonOffsetFactor: -2,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
         opacity: 0.55,
       });
       const m = new THREE.Mesh(footGeo, mat);
@@ -727,11 +761,13 @@ export class WaveShooterEngine {
     const w = this.weapons[this.wState.index];
     const isScoped = this.wState.zoom && !!w.zoom;
     const sens = 0.0022 * (isScoped ? 0.35 : 1);
-    this.player.yaw -= e.movementX * sens;
-    this.player.pitch -= e.movementY * sens;
+    const mdx = Math.max(-160, Math.min(160, e.movementX));
+    const mdy = Math.max(-160, Math.min(160, e.movementY));
+    this.player.yaw -= mdx * sens;
+    this.player.pitch -= mdy * sens;
     this.player.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, this.player.pitch));
-    this.mouseDX += e.movementX;
-    this.mouseDY += e.movementY;
+    this.mouseDX += mdx;
+    this.mouseDY += mdy;
   };
 
   private onWheel = (e: WheelEvent) => {
@@ -852,9 +888,6 @@ export class WaveShooterEngine {
     this.vmKick = 0;
     this.drawTimer = 0.45;
     this.inspectTimer = 0;
-    this.meleeTimer = 0;
-    this.meleeHeavy = false;
-    this.rightLatch = false;
     this.camShake = 0;
     this.vmFlashTimer = 0;
     this.vmFlashLight.intensity = 0;
@@ -893,8 +926,12 @@ export class WaveShooterEngine {
       const idx = this.weapons.findIndex((w) => w.key === 'negev');
       if (idx >= 0) this.wState.index = idx;
     }
-    const knifeIdx = this.weapons.findIndex((w) => w.key === 'knife');
-    this.lastWeaponIndex = this.wState.index === knifeIdx ? 0 : Math.max(0, knifeIdx);
+    const rifleFallbackIdx = this.weapons.findIndex((w) => w.key === 'rifle');
+    const pistolFallbackIdx = this.weapons.findIndex((w) => w.key === 'pistol');
+    this.lastWeaponIndex =
+      this.weapons[this.wState.index]?.category === 'pistol'
+        ? Math.max(1, rifleFallbackIdx)
+        : Math.max(0, pistolFallbackIdx);
     this.updateWeaponModels();
 
     this.game.state = 'playing';
@@ -966,7 +1003,6 @@ export class WaveShooterEngine {
     this.wState.switchEnd = performance.now() + 280;
     this.drawTimer = 0.4;
     this.inspectTimer = 0;
-    this.meleeTimer = 0;
     this.wState.spreadAccum = 0;
     this.wState.zoom = false;
     this.updateWeaponModels();
@@ -1222,6 +1258,165 @@ export class WaveShooterEngine {
     return false;
   }
 
+  private probeClearDistance(
+    ox: number,
+    oy: number,
+    oz: number,
+    dirX: number,
+    dirZ: number,
+    maxDist: number,
+    r: number
+  ): number {
+    let bestT = maxDist;
+    const py0 = oy;
+    const py1 = oy + 1.65;
+    const eps = 1e-6;
+
+    const testAabb = (minX: number, maxX: number, minZ: number, maxZ: number) => {
+      let tmin = 0;
+      let tmax = bestT;
+      if (Math.abs(dirX) < eps) {
+        if (ox < minX || ox > maxX) return;
+      } else {
+        const invX = 1 / dirX;
+        let t1 = (minX - ox) * invX;
+        let t2 = (maxX - ox) * invX;
+        if (t1 > t2) {
+          const tmp = t1;
+          t1 = t2;
+          t2 = tmp;
+        }
+        tmin = Math.max(tmin, t1);
+        tmax = Math.min(tmax, t2);
+        if (tmin > tmax) return;
+      }
+      if (Math.abs(dirZ) < eps) {
+        if (oz < minZ || oz > maxZ) return;
+      } else {
+        const invZ = 1 / dirZ;
+        let t1 = (minZ - oz) * invZ;
+        let t2 = (maxZ - oz) * invZ;
+        if (t1 > t2) {
+          const tmp = t1;
+          t1 = t2;
+          t2 = tmp;
+        }
+        tmin = Math.max(tmin, t1);
+        tmax = Math.min(tmax, t2);
+        if (tmin > tmax) return;
+      }
+      if (tmin >= 0 && tmin < bestT) bestT = tmin;
+    };
+
+    for (const c of this.arena.colliders) {
+      if (py1 <= c.minY || py0 >= c.maxY) continue;
+      testAabb(c.minX - r, c.maxX + r, c.minZ - r, c.maxZ + r);
+    }
+
+    if (py0 >= -0.35) {
+      testAabb(HOLE.minX - r, HOLE.maxX + r, HOLE.minZ - r, HOLE.maxZ + r);
+    }
+
+    const lim = 39.4 - r;
+    if (dirX > eps) bestT = Math.min(bestT, Math.max(0, (lim - ox) / dirX));
+    else if (dirX < -eps) bestT = Math.min(bestT, Math.max(0, (-lim - ox) / dirX));
+    if (dirZ > eps) bestT = Math.min(bestT, Math.max(0, (lim - oz) / dirZ));
+    else if (dirZ < -eps) bestT = Math.min(bestT, Math.max(0, (-lim - oz) / dirZ));
+
+    for (const d of this.arena.doors) {
+      if (d.openAmount > 0.6) continue;
+      const ax = d.pivotX;
+      const az = d.pivotZ;
+      const ang = d.baseAngle + d.openAmount * Math.PI * 0.55;
+      const dx = Math.cos(ang) * d.width;
+      const dz = -Math.sin(ang) * d.width;
+      const len2 = dx * dx + dz * dz;
+      if (len2 < 1e-4) continue;
+      const steps = 5;
+      for (let s = 1; s <= steps; s++) {
+        const dist = (bestT * s) / steps;
+        const px = ox + dirX * dist;
+        const pz = oz + dirZ * dist;
+        const proj = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len2));
+        const cx = ax + proj * dx;
+        const cz = az + proj * dz;
+        if ((px - cx) * (px - cx) + (pz - cz) * (pz - cz) < r * r) {
+          bestT = Math.min(bestT, Math.max(0, dist - r * 0.4));
+          break;
+        }
+      }
+    }
+
+    return bestT;
+  }
+
+  private steerAroundObstacles(
+    px: number,
+    py: number,
+    pz: number,
+    radius: number,
+    mvx: number,
+    mvz: number,
+    dt: number,
+    state: { avoidSign: -1 | 0 | 1; avoidTimer: number }
+  ): { vx: number; vz: number; blocked: boolean } {
+    const mag = Math.hypot(mvx, mvz);
+    if (mag < 0.01) {
+      state.avoidTimer = Math.max(0, state.avoidTimer - dt);
+      return { vx: 0, vz: 0, blocked: false };
+    }
+    const dx = mvx / mag;
+    const dz = mvz / mag;
+    const probeR = radius + 0.10;
+
+    const c0 = this.probeClearDistance(px, py, pz, dx, dz, 2.7, probeR);
+    const whiskerAng = 0.42;
+    const cw = Math.cos(whiskerAng);
+    const sw = Math.sin(whiskerAng);
+    const cL = this.probeClearDistance(px, py, pz, dx * cw + dz * sw, -dx * sw + dz * cw, 2.0, probeR);
+    const cR = this.probeClearDistance(px, py, pz, dx * cw - dz * sw, dx * sw + dz * cw, 2.0, probeR);
+
+    if (c0 > 2.25 && cL > 1.55 && cR > 1.55) {
+      state.avoidTimer = Math.max(0, state.avoidTimer - dt);
+      if (state.avoidTimer <= 0) state.avoidSign = 0;
+      return { vx: mvx, vz: mvz, blocked: false };
+    }
+
+    const candAngles = [0.55, -0.55, 0.98, -0.98, 1.42, -1.42, 1.92, -1.92, 2.45, -2.45];
+    let bestScore = -1e9;
+    let bestVx = dx;
+    let bestVz = dz;
+    let bestSign: -1 | 1 = 1;
+    let bestClear = c0;
+
+    for (const a of candAngles) {
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const rx = dx * ca + dz * sa;
+      const rz = -dx * sa + dz * ca;
+      const clr = this.probeClearDistance(px, py, pz, rx, rz, 4.2, probeR);
+      const sideSign: -1 | 1 = a >= 0 ? 1 : -1;
+      const persist = state.avoidTimer > 0 && state.avoidSign === sideSign ? 1.15 : 0;
+      const forwardPref = ca * 0.85;
+      const score = clr + forwardPref + persist - (clr < 0.75 ? 4.0 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        bestVx = rx;
+        bestVz = rz;
+        bestSign = sideSign;
+        bestClear = clr;
+      }
+    }
+
+    if (bestClear < 0.52) {
+      return { vx: 0, vz: 0, blocked: true };
+    }
+
+    state.avoidSign = bestSign;
+    state.avoidTimer = 1.25;
+    return { vx: bestVx * mag, vz: bestVz * mag, blocked: false };
+  }
+
   private getFloorY(x: number, z: number, currentY: number, wasAboveGround: boolean): number {
     let floor = -999;
     const inHoleXZ = x > HOLE.minX && x < HOLE.maxX && z > HOLE.minZ && z < HOLE.maxZ;
@@ -1308,7 +1503,7 @@ export class WaveShooterEngine {
   private spawnDecal(pos: THREE.Vector3, normal: THREE.Vector3, size: number) {
     const d = this.decals[this.decalIndex];
     this.decalIndex = (this.decalIndex + 1) % this.decals.length;
-    d.position.copy(pos).addScaledVector(normal, 0.02);
+    d.position.copy(pos).addScaledVector(normal, 0.03);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
     d.quaternion.copy(q);
     d.rotateZ(Math.random() * Math.PI * 2);
@@ -1385,7 +1580,7 @@ export class WaveShooterEngine {
   private spawnFootprint(x: number, z: number, y: number, yaw: number, side: number) {
     const f = this.footprints[this.footIndex];
     this.footIndex = (this.footIndex + 1) % this.footprints.length;
-    f.position.set(x, y + 0.012, z);
+    f.position.set(x, y + 0.024, z);
     f.rotation.z = -yaw + (side > 0 ? 0 : Math.PI);
     f.visible = true;
   }
@@ -1397,8 +1592,9 @@ export class WaveShooterEngine {
         map: this.arena.textures.coin,
         emissive: 0x664400,
         emissiveIntensity: 0.4,
-        metalness: 0.72,
-        roughness: 0.28,
+        metalness: 0.68,
+        roughness: 0.34,
+        envMapIntensity: 0.55,
       })
     );
     m.rotation.x = Math.PI / 2;
@@ -1438,11 +1634,16 @@ export class WaveShooterEngine {
       const s = 0.18 + lv * 0.04;
       const body = new THREE.Mesh(
         new THREE.BoxGeometry(s * 1.4, s * 0.8, s * 1.4),
-        new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.4, metalness: 0.05 })
+        new THREE.MeshStandardMaterial({ color: 0xe6ecf2, roughness: 0.55, metalness: 0.05, envMapIntensity: 0.25 })
       );
       body.castShadow = true;
       group.add(body);
-      const cMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
+      const cMat = new THREE.MeshStandardMaterial({
+        color: 0xff3030,
+        emissive: 0xcc1818,
+        emissiveIntensity: 0.45,
+        roughness: 0.35,
+      });
       const c1 = new THREE.Mesh(new THREE.BoxGeometry(s * 0.9, s * 0.05, s * 0.28), cMat);
       c1.position.y = s * 0.42;
       group.add(c1);
@@ -1460,17 +1661,23 @@ export class WaveShooterEngine {
       const s = 0.22 + lv * 0.04;
       const body = new THREE.Mesh(
         new THREE.BoxGeometry(s * 1.6, s * 1.0, s * 0.7),
-        new THREE.MeshStandardMaterial({ color: 0x1a3d6e, roughness: 0.55, metalness: 0.25 })
+        new THREE.MeshStandardMaterial({ color: 0x1d3b66, roughness: 0.58, metalness: 0.24, envMapIntensity: 0.35 })
       );
       body.castShadow = true;
       group.add(body);
-      const shMat = new THREE.MeshStandardMaterial({ color: 0x2a5a9c, roughness: 0.5, metalness: 0.3 });
+      const shMat = new THREE.MeshStandardMaterial({ color: 0x2d507c, roughness: 0.52, metalness: 0.28, envMapIntensity: 0.35 });
       const shL = new THREE.Mesh(new THREE.BoxGeometry(s * 0.4, s * 0.35, s * 0.6), shMat);
       shL.position.set(-s * 0.95, s * 0.3, 0);
       group.add(shL);
       const shR = shL.clone();
       shR.position.x = s * 0.95;
       group.add(shR);
+      const trim = new THREE.Mesh(
+        new THREE.BoxGeometry(s * 1.15, s * 0.12, s * 0.74),
+        new THREE.MeshStandardMaterial({ color: 0x38d0ff, emissive: 0x1680b8, emissiveIntensity: 0.5 })
+      );
+      trim.position.y = s * 0.12;
+      group.add(trim);
     } else if (type === 'weapon') {
       const src = this.assets.waveWeapons[String(level)];
       const mini = src ? src.clone(true) : new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.6));
@@ -1481,17 +1688,17 @@ export class WaveShooterEngine {
     } else if (type === 'ammo') {
       const crate = new THREE.Mesh(
         new THREE.BoxGeometry(0.48, 0.28, 0.30),
-        new THREE.MeshStandardMaterial({ color: 0x2f3c2e, roughness: 0.62, metalness: 0.22 })
+        new THREE.MeshStandardMaterial({ color: 0x253038, roughness: 0.64, metalness: 0.22, envMapIntensity: 0.35 })
       );
       crate.castShadow = true;
       group.add(crate);
       const stripe = new THREE.Mesh(
         new THREE.BoxGeometry(0.50, 0.05, 0.32),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+        new THREE.MeshStandardMaterial({ color: 0x38d0ff, emissive: 0x1680b8, emissiveIntensity: 0.55 })
       );
       stripe.position.y = 0.05;
       group.add(stripe);
-      const tipMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.85 });
+      const tipMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.34, metalness: 0.78, envMapIntensity: 0.55 });
       for (let b = -1; b <= 1; b++) {
         const bullet = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.11, 8), tipMat);
         bullet.position.set(b * 0.085, 0.16, 0);
@@ -1509,21 +1716,30 @@ export class WaveShooterEngine {
 
     const ringColor =
       type === 'health'
-        ? 0xff4444
+        ? 0xff3844
         : type === 'armor'
-          ? 0x66b3ff
+          ? 0x38d0ff
           : type === 'ammo'
-            ? 0x38bdf8
+            ? 0x38d0ff
             : type === 'weapon'
-              ? 0xffdd66
-              : GRENADE_INFO[level as GrenadeType]?.color ?? 0xffaa44;
+              ? 0xffc83d
+              : GRENADE_INFO[level as GrenadeType]?.color ?? 0xffa838;
 
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.55, 0.78, 24),
-      new THREE.MeshBasicMaterial({ color: ringColor, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.MeshBasicMaterial({
+        color: ringColor,
+        transparent: true,
+        opacity: 0.35,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      })
     );
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(x, y + 0.02, z);
+    ring.position.set(x, y + 0.03, z);
     this.scene.add(ring);
 
     this.pickups.push({ type, level, picked: false, group, ring, baseY, bobT: Math.random() * Math.PI * 2 });
@@ -2119,18 +2335,35 @@ export class WaveShooterEngine {
       target: null,
       targetIsPlayer: false,
       targetTimer: 0,
+      losClear: false,
+      losTimer: Math.random() * 0.2,
+      inCombatBand: false,
       strafeDir: Math.random() < 0.5 ? 1 : -1,
-      strafeTimer: 0,
+      strafeBlend: 0,
+      strafeTimer: 1.4 + Math.random() * 1.4,
+      avoidSign: 0,
+      avoidTimer: 0,
+      burstTimer: 0,
+      burstCooldown: 1.0 + Math.random() * 1.0,
+      backstepCooldown: 2 + Math.random() * 3,
+      backstepDistLeft: 0,
       fireCooldown: 0.4 + Math.random(),
       hitFlash: 0,
       muzzleT: 0,
       kick: 0,
+      steerVx: 0,
+      steerVz: 0,
       vx: 0,
       vz: 0,
       lastHitDir: new THREE.Vector3(0, 0, -1),
     };
 
-    const actor = createWaveSoldierActor(botClass, this.assets, { key: 'bot', value: bot }, this.bots.length);
+    const actor = createWaveSoldierActor(
+      botClass,
+      this.assets,
+      { key: 'bot', value: bot },
+      this.bots.length
+    );
     bot.actor = actor;
     bot.group.add(actor.root);
     bot.group.position.set(x, 0, z);
@@ -2243,8 +2476,20 @@ export class WaveShooterEngine {
         if (b.respawnTimer <= 0) {
           b.dead = false;
           b.health = b.maxHealth;
+          b.steerVx = 0;
+          b.steerVz = 0;
           b.vx = 0;
           b.vz = 0;
+          b.losClear = false;
+          b.losTimer = 0.1;
+          b.inCombatBand = false;
+          b.strafeDir = Math.random() < 0.5 ? 1 : -1;
+          b.strafeBlend = 0;
+          b.strafeTimer = 1.4 + Math.random() * 1.2;
+          b.burstTimer = 0;
+          b.burstCooldown = 1.0 + Math.random() * 1.0;
+          b.backstepCooldown = 2 + Math.random() * 2;
+          b.backstepDistLeft = 0;
           b.actor.resetRagdoll();
           b.group.rotation.x = 0;
           const p = this.findBotSpawnPos(b.team);
@@ -2337,61 +2582,189 @@ export class WaveShooterEngine {
 
         const nx = dist > 0.01 ? dx / dist : 0;
         const nz = dist > 0.01 ? dz / dist : 0;
-        let mvx = 0;
-        let mvz = 0;
+        const eye = new THREE.Vector3(pos.x, 1.55, pos.z);
+
+        b.losTimer -= dt;
+        if (b.losTimer <= 0) {
+          b.losTimer = 0.22 + Math.random() * 0.08;
+          b.losClear = dist < 44 && this.hasLOS(eye, tPos);
+        }
+
+        // Lively CS-style tactical movement:
+        // Roams & flanks freely facing its movement vector, briefly pauses for burst shots,
+        // and caps backward retreats to 1-2 crisp upright steps before turning into a flank.
+        b.backstepCooldown = Math.max(0, b.backstepCooldown - dt);
         b.strafeTimer -= dt;
         if (b.strafeTimer <= 0) {
-          b.strafeTimer = 0.75 + Math.random() * 0.8;
-          b.strafeDir *= -1;
-        }
-        if (dist > b.preferRange + 3) {
-          mvx += nx;
-          mvz += nz;
-        } else if (dist < b.preferRange - 3) {
-          mvx -= nx;
-          mvz -= nz;
-        } else {
-          mvx += -nz * b.strafeDir * 0.62 + nx * 0.35;
-          mvz += nx * b.strafeDir * 0.62 + nz * 0.35;
-        }
-        for (const o of this.bots) {
-          if (o === b || o.dead) continue;
-          const ox = pos.x - o.group.position.x;
-          const oz = pos.z - o.group.position.z;
-          const od = Math.hypot(ox, oz);
-          if (od < 1.1 && od > 0.001) {
-            mvx += (ox / od) * (1 - od / 1.1) * 2.2;
-            mvz += (oz / od) * (1 - od / 1.1) * 2.2;
+          b.strafeTimer = 1.4 + Math.random() * 1.6;
+          if (b.strafeDir !== 0 && Math.random() < 0.22) {
+            b.strafeDir = 0;
+            b.strafeTimer = 0.8 + Math.random() * 0.7;
+          } else {
+            b.strafeDir = Math.random() < 0.5 ? 1 : -1;
           }
         }
+        b.strafeBlend += (b.strafeDir - b.strafeBlend) * (1 - Math.exp(-3.4 * dt));
+
+        const enterMin = Math.max(2.2, b.preferRange - 2.6);
+        const enterMax = b.preferRange + 2.2;
+        const exitMin = Math.max(1.4, b.preferRange - 4.2);
+        const exitMax = b.preferRange + 4.4;
+        if (!b.inCombatBand) {
+          if (dist >= enterMin && dist <= enterMax && b.losClear) b.inCombatBand = true;
+        } else if (dist < exitMin || dist > exitMax || !b.losClear) {
+          b.inCombatBand = false;
+        }
+
+        if (
+          b.losClear &&
+          dist < Math.max(2.8, b.preferRange - 3.6) &&
+          b.backstepDistLeft <= 0 &&
+          b.backstepCooldown <= 0 &&
+          this.canStepBack(pos.x, pos.z, nx, nz, 0.48)
+        ) {
+          b.backstepDistLeft = 1.15 + Math.random() * 0.45;
+          b.backstepCooldown = 5.5 + Math.random() * 3.5;
+        }
+
+        if (b.burstTimer > 0) {
+          b.burstTimer -= dt;
+        } else {
+          b.burstCooldown -= dt;
+          if (b.burstCooldown <= 0) {
+            if (b.losClear && dist < 42 && b.backstepDistLeft <= 0) {
+              b.burstTimer = 0.55 + Math.random() * 0.35;
+              b.burstCooldown = 1.35 + Math.random() * 1.1;
+            } else {
+              b.burstCooldown = 0.4;
+            }
+          }
+        }
+
+        let mvx = 0;
+        let mvz = 0;
+        let isBackstepping = false;
+
+        if (b.backstepDistLeft > 0) {
+          if (this.canStepBack(pos.x, pos.z, nx, nz, 0.48)) {
+            isBackstepping = true;
+          } else {
+            b.backstepDistLeft = 0;
+          }
+        }
+
+        if (!isBackstepping) {
+          if (!b.inCombatBand) {
+            if (dist > b.preferRange || !b.losClear) {
+              mvx += nx - nz * b.strafeBlend * 0.3;
+              mvz += nz + nx * b.strafeBlend * 0.3;
+            } else {
+              // Backstep budget spent: turn full body and arc laterally/outward instead of moonwalking
+              const side = b.strafeDir !== 0 ? b.strafeDir : 1;
+              mvx += -nz * side * 0.85 - nx * 0.35;
+              mvz += nx * side * 0.85 - nz * 0.35;
+            }
+          } else if (b.burstTimer <= 0) {
+            const radialTrim = Math.max(-0.35, Math.min(0.35, (dist - b.preferRange) * 0.18));
+            mvx += -nz * b.strafeBlend * 0.78 + nx * radialTrim;
+            mvz += nx * b.strafeBlend * 0.78 + nz * radialTrim;
+          }
+
+          if (Math.hypot(mvx, mvz) > 0.12) {
+            for (const o of this.bots) {
+              if (o === b || o.dead) continue;
+              const ox = pos.x - o.group.position.x;
+              const oz = pos.z - o.group.position.z;
+              const od = Math.hypot(ox, oz);
+              if (od < 1.35 && od > 0.001) {
+                const sep = (1 - od / 1.35) * 0.9;
+                mvx += (ox / od) * sep;
+                mvz += (oz / od) * sep;
+              }
+            }
+          }
+        }
+
+        const steered = !isBackstepping
+          ? this.steerAroundObstacles(pos.x, pos.y, pos.z, 0.42, mvx, mvz, dt, b)
+          : { vx: mvx, vz: mvz, blocked: false };
+        mvx = steered.vx;
+        mvz = steered.vz;
+
+        const aimRot = Math.atan2(dx, dz);
         const ml = Math.hypot(mvx, mvz);
-        if (ml > 0.001) {
-          const strafeScale = dist > b.preferRange - 3 && dist < b.preferRange + 3 ? 0.78 : 1;
-          mvx = (mvx / ml) * b.speed * strafeScale;
-          mvz = (mvz / ml) * b.speed * strafeScale;
-          pos.x += mvx * dt;
-          pos.z += mvz * dt;
+        const moving = !isBackstepping && !steered.blocked && b.burstTimer <= 0 && ml > 0.14;
+        const targetRot = moving ? Math.atan2(mvx, mvz) : aimRot;
+
+        let diff = targetRot - b.group.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const turnRate = b.avoidTimer > 0 ? 11.5 : 8.4;
+        const turnStep = diff * (1 - Math.exp(-turnRate * dt));
+        const maxTurn = (b.avoidTimer > 0 ? 8.5 : 6.6) * dt;
+        b.group.rotation.y += Math.max(-maxTurn, Math.min(maxTurn, turnStep));
+
+        let aimDiff = aimRot - b.group.rotation.y;
+        while (aimDiff > Math.PI) aimDiff -= Math.PI * 2;
+        while (aimDiff < -Math.PI) aimDiff += Math.PI * 2;
+
+        let desVx = 0;
+        let desVz = 0;
+        if (moving) {
+          let remDiff = targetRot - b.group.rotation.y;
+          while (remDiff > Math.PI) remDiff -= Math.PI * 2;
+          while (remDiff < -Math.PI) remDiff += Math.PI * 2;
+          const curveScale = Math.abs(remDiff) > 1.2 ? 0.18 : 0.45 + 0.55 * Math.max(0, Math.cos(remDiff));
+          const sp = b.speed * Math.min(1, ml) * curveScale;
+          desVx = Math.sin(b.group.rotation.y) * sp;
+          desVz = Math.cos(b.group.rotation.y) * sp;
+        } else if (isBackstepping && Math.abs(aimDiff) < 0.55) {
+          const backSp = Math.min(2.3, b.speed * 0.46);
+          desVx = -Math.sin(b.group.rotation.y) * backSp;
+          desVz = -Math.cos(b.group.rotation.y) * backSp;
+        }
+        const accelRate = moving || isBackstepping ? 7.0 : 12.0;
+        const velK = 1 - Math.exp(-accelRate * dt);
+        b.steerVx += (desVx - b.steerVx) * velK;
+        b.steerVz += (desVz - b.steerVz) * velK;
+
+        if (Math.hypot(b.steerVx, b.steerVz) > 0.01) {
+          pos.x += b.steerVx * dt;
+          pos.z += b.steerVz * dt;
           this.resolveCollisions(pos, 0.42);
           for (const d of this.arena.doors) d.collide(pos, 0.42);
           pos.x = Math.max(-40, Math.min(40, pos.x));
           pos.z = Math.max(-40, Math.min(40, pos.z));
         }
 
-        // Face target smoothly (blending toward travel path when advancing or maneuvering)
-        const aimRot = Math.atan2(dx, dz);
-        const moved = Math.hypot(pos.x - prevX, pos.z - prevZ) > 0.004;
-        const moveRot = moved ? Math.atan2(pos.x - prevX, pos.z - prevZ) : aimRot;
-        const blendAmt = moved && dist > b.preferRange + 3.5 ? 0.5 : moved ? 0.2 : 0;
-        const targetRot = aimRot + Math.atan2(Math.sin(moveRot - aimRot), Math.cos(moveRot - aimRot)) * blendAmt;
-        let diff = targetRot - b.group.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        b.group.rotation.y += diff * Math.min(1, dt * 8);
+        const stepMoved = Math.hypot(pos.x - prevX, pos.z - prevZ);
+        const wallStalled = moving && Math.hypot(desVx, desVz) > 0.5 && stepMoved < 0.22 * dt;
+        if (isBackstepping) {
+          b.backstepDistLeft = Math.max(0, b.backstepDistLeft - stepMoved);
+        } else if (wallStalled) {
+          b.avoidSign = b.avoidSign !== 0 ? ((-b.avoidSign) as -1 | 1) : (Math.random() < 0.5 ? 1 : -1);
+          b.avoidTimer = 1.4;
+          b.strafeDir = b.avoidSign;
+          b.strafeTimer = 1.4;
+          b.steerVx *= 0.2;
+          b.steerVz *= 0.2;
+        }
+
+        const actVx = wallStalled ? 0 : (pos.x - prevX) / safeDt;
+        const actVz = wallStalled ? 0 : (pos.z - prevZ) / safeDt;
+        const slideK = 1 - Math.exp(-10 * dt);
+        b.steerVx += (actVx - b.steerVx) * slideK;
+        b.steerVz += (actVz - b.steerVz) * slideK;
+
+        const visK = 1 - Math.exp(-(wallStalled ? 18.0 : 8.5) * dt);
+        b.vx += (actVx - b.vx) * visK;
+        b.vz += (actVz - b.vz) * visK;
 
         b.fireCooldown -= dt;
-        if (b.fireCooldown <= 0 && dist < 42) {
-          const eye = new THREE.Vector3(pos.x, 1.55, pos.z);
+        const canShootPose = !moving || Math.abs(aimDiff) < 0.36;
+        if (b.fireCooldown <= 0 && dist < 44 && canShootPose && Math.abs(aimDiff) < 0.4) {
           if (this.hasLOS(eye, tPos)) {
+            b.losClear = true;
             const acc = Math.max(0.15, b.accuracy - dist * 0.007);
             const hit = Math.random() < acc;
             let endPoint: THREE.Vector3;
@@ -2407,21 +2780,37 @@ export class WaveShooterEngine {
             } else {
               endPoint = tPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3));
             }
-            this.pushTracer(eye.clone(), endPoint, b.isBlue ? 0x55aaff : 0xff5533);
+            this.pushTracer(eye.clone(), endPoint, b.isBlue ? 0x38d0ff : 0xff5a26);
             this.audio.sfxShot(0.09, 720, 70, eye.clone());
             b.muzzleT = 0.05;
             b.kick = 0.25;
             b.fireCooldown = b.fireRate * (0.8 + Math.random() * 0.5);
           } else {
+            b.losClear = false;
             b.fireCooldown = 0.18;
           }
         }
+      } else {
+        b.burstTimer = 0;
+        const stopK = 1 - Math.exp(-8 * dt);
+        b.steerVx *= 1 - stopK;
+        b.steerVz *= 1 - stopK;
+        b.vx += (0 - b.vx) * stopK;
+        b.vz += (0 - b.vz) * stopK;
       }
 
-      b.vx = (pos.x - prevX) / safeDt;
-      b.vz = (pos.z - prevZ) / safeDt;
-      b.actor.updateMotion(dt, b.vx, b.vz, b.group.rotation.y, b.kick);
+      const feedVx = Math.hypot(b.vx, b.vz) < 0.12 ? 0 : b.vx;
+      const feedVz = Math.hypot(b.vx, b.vz) < 0.12 ? 0 : b.vz;
+      b.actor.updateMotion(dt, feedVx, feedVz, b.group.rotation.y, b.kick);
     }
+  }
+
+  private canStepBack(px: number, pz: number, nx: number, nz: number, radius: number): boolean {
+    const bx = px - nx * 1.5;
+    const bz = pz - nz * 1.5;
+    if (Math.abs(bx) > 37 || Math.abs(bz) > 37) return false;
+    if (bx > HOLE.minX - 1.2 && bx < HOLE.maxX + 1.2 && bz > HOLE.minZ - 1.2 && bz < HOLE.maxZ + 1.2) return false;
+    return !this.insideAnyCollider(bx, bz, radius + 0.15);
   }
 
   private findEnemySpawnPos(): THREE.Vector3 {
@@ -2471,8 +2860,18 @@ export class WaveShooterEngine {
       contactRate: T.contactRate || 0.9,
       contactCooldown: 0,
       headshotOnly: !!T.headshotOnly,
-      strafeDir: Math.random() < 0.5 ? 1 : -1,
-      strafeTimer: 0,
+      losClear: false,
+      losTimer: Math.random() * 0.25,
+      inCombatBand: false,
+      strafeDir: T.shoots ? (Math.random() < 0.5 ? 1 : -1) : 0,
+      strafeBlend: 0,
+      strafeTimer: 1.4 + Math.random() * 1.6,
+      avoidSign: 0,
+      avoidTimer: 0,
+      burstTimer: 0,
+      burstCooldown: 1.0 + Math.random() * 1.1,
+      backstepCooldown: 2 + Math.random() * 3,
+      backstepDistLeft: 0,
       hitFlash: 0,
       fireCooldown: 0.6 + Math.random(),
       targetIsPlayer: true,
@@ -2480,12 +2879,19 @@ export class WaveShooterEngine {
       actor: null as unknown as WaveSoldierActor,
       muzzleT: 0,
       kick: 0,
+      steerVx: 0,
+      steerVz: 0,
       vx: 0,
       vz: 0,
       lastHitDir: new THREE.Vector3(0, 0, -1),
     };
 
-    const actor = createWaveSoldierActor(role, this.assets, { key: 'enemy', value: en }, this.enemies.length);
+    const actor = createWaveSoldierActor(
+      role,
+      this.assets,
+      { key: 'enemy', value: en },
+      this.enemies.length
+    );
     en.actor = actor;
     en.group.add(actor.root);
     en.group.scale.setScalar(en.scaleF);
@@ -2656,62 +3062,204 @@ export class WaveShooterEngine {
 
       const nx = dist > 0.01 ? dx / dist : 0;
       const nz = dist > 0.01 ? dz / dist : 0;
-      let mvx = 0;
-      let mvz = 0;
+      const eye = new THREE.Vector3(pos.x, 1.62 * en.scaleF, pos.z);
+      const losTarget = new THREE.Vector3(tx, ty - 0.25, tz);
+
+      en.backstepCooldown = Math.max(0, en.backstepCooldown - dt);
       en.strafeTimer -= dt;
       if (en.strafeTimer <= 0) {
-        en.strafeTimer = 0.8 + Math.random() * 0.9;
-        en.strafeDir *= -1;
+        if (!en.shoots) {
+          en.strafeTimer = 1.6 + Math.random() * 1.4;
+          en.strafeDir = Math.random() < 0.35 ? 0 : Math.random() < 0.5 ? 1 : -1;
+        } else {
+          const stopChance = en.type === 'sniper' ? 0.42 : 0.22;
+          en.strafeTimer = 1.4 + Math.random() * 1.7;
+          if (en.strafeDir !== 0 && Math.random() < stopChance) {
+            en.strafeDir = 0;
+            en.strafeTimer = en.type === 'sniper' ? 1.1 + Math.random() * 0.9 : 0.8 + Math.random() * 0.7;
+          } else {
+            en.strafeDir = Math.random() < 0.5 ? 1 : -1;
+          }
+        }
       }
-      if (dist > en.preferRange + 1.5) {
-        mvx += nx;
-        mvz += nz;
-      } else if (dist < en.preferRange - 2.5 && en.preferRange > 3) {
-        mvx -= nx;
-        mvz -= nz;
+      en.strafeBlend += (en.strafeDir - en.strafeBlend) * (1 - Math.exp(-3.4 * dt));
+
+      let mvx = 0;
+      let mvz = 0;
+      let isBackstepping = false;
+
+      if (en.shoots) {
+        en.losTimer -= dt;
+        if (en.losTimer <= 0) {
+          en.losTimer = 0.24 + Math.random() * 0.08;
+          en.losClear = dist < 50 && this.hasLOS(eye, losTarget);
+        }
+
+        const enterMin = Math.max(2.2, en.preferRange - 2.6);
+        const enterMax = en.preferRange + 2.2;
+        const exitMin = Math.max(1.4, en.preferRange - 4.2);
+        const exitMax = en.preferRange + 4.4;
+        if (!en.inCombatBand) {
+          if (dist >= enterMin && dist <= enterMax && en.losClear) en.inCombatBand = true;
+        } else if (dist < exitMin || dist > exitMax || !en.losClear) {
+          en.inCombatBand = false;
+        }
+
+        if (
+          en.losClear &&
+          dist < Math.max(2.8, en.preferRange - 3.6) &&
+          en.backstepDistLeft <= 0 &&
+          en.backstepCooldown <= 0 &&
+          this.canStepBack(pos.x, pos.z, nx, nz, 0.48 * en.scaleF)
+        ) {
+          en.backstepDistLeft = 1.15 + Math.random() * 0.45;
+          en.backstepCooldown = 5.5 + Math.random() * 3.5;
+        }
+
+        if (en.burstTimer > 0) {
+          en.burstTimer -= dt;
+        } else {
+          en.burstCooldown -= dt;
+          if (en.burstCooldown <= 0) {
+            if (en.losClear && dist < 50 && en.backstepDistLeft <= 0) {
+              en.burstTimer = 0.55 + Math.random() * 0.35;
+              en.burstCooldown = 1.4 + Math.random() * 1.15;
+            } else {
+              en.burstCooldown = 0.4;
+            }
+          }
+        }
+
+        if (en.backstepDistLeft > 0) {
+          if (this.canStepBack(pos.x, pos.z, nx, nz, 0.48 * en.scaleF)) {
+            isBackstepping = true;
+          } else {
+            en.backstepDistLeft = 0;
+          }
+        }
+
+        if (!isBackstepping) {
+          if (!en.inCombatBand) {
+            if (dist > en.preferRange || !en.losClear) {
+              mvx += nx - nz * en.strafeBlend * 0.3;
+              mvz += nz + nx * en.strafeBlend * 0.3;
+            } else {
+              const side = en.strafeDir !== 0 ? en.strafeDir : 1;
+              mvx += -nz * side * 0.85 - nx * 0.35;
+              mvz += nx * side * 0.85 - nz * 0.35;
+            }
+          } else if (en.burstTimer <= 0) {
+            const radialTrim = Math.max(-0.35, Math.min(0.35, (dist - en.preferRange) * 0.18));
+            mvx += -nz * en.strafeBlend * 0.78 + nx * radialTrim;
+            mvz += nx * en.strafeBlend * 0.78 + nz * radialTrim;
+          }
+        }
       } else {
-        mvx += -nz * en.strafeDir * 0.62 + nx * 0.36;
-        mvz += nx * en.strafeDir * 0.62 + nz * 0.36;
-      }
-      for (const o of this.enemies) {
-        if (o === en || o.dead) continue;
-        const ox = pos.x - o.group.position.x;
-        const oz = pos.z - o.group.position.z;
-        const od = Math.hypot(ox, oz);
-        const md = (en.scaleF + o.scaleF) * 0.55;
-        if (od < md && od > 0.001) {
-          mvx += (ox / od) * (1 - od / md) * 2.2;
-          mvz += (oz / od) * (1 - od / md) * 2.2;
+        // Melee / runner enemies charge aggressively with slight flanking weave, planting cleanly on contact
+        if (en.inCombatBand) {
+          if (dist > 2.15) en.inCombatBand = false;
+        } else if (dist <= 1.45) {
+          en.inCombatBand = true;
+        }
+        if (!en.inCombatBand) {
+          mvx += nx - nz * en.strafeBlend * 0.25;
+          mvz += nz + nx * en.strafeBlend * 0.25;
         }
       }
 
+      if (!isBackstepping && Math.hypot(mvx, mvz) > 0.12) {
+        for (const o of this.enemies) {
+          if (o === en || o.dead) continue;
+          const ox = pos.x - o.group.position.x;
+          const oz = pos.z - o.group.position.z;
+          const od = Math.hypot(ox, oz);
+          const md = (en.scaleF + o.scaleF) * 0.62;
+          if (od < md && od > 0.001) {
+            const sep = (1 - od / md) * 0.9;
+            mvx += (ox / od) * sep;
+            mvz += (oz / od) * sep;
+          }
+        }
+      }
+
+      const steered = !isBackstepping
+        ? this.steerAroundObstacles(pos.x, pos.y, pos.z, 0.42 * en.scaleF, mvx, mvz, dt, en)
+        : { vx: mvx, vz: mvz, blocked: false };
+      mvx = steered.vx;
+      mvz = steered.vz;
+
+      const aimRot = Math.atan2(dx, dz);
       const ml = Math.hypot(mvx, mvz);
-      if (ml > 0.001) {
-        const strafeScale = dist > en.preferRange - 2.5 && dist < en.preferRange + 1.5 && en.preferRange > 3 ? 0.78 : 1;
-        const sp = en.speed * (en.isBoss ? 0.85 : 1) * strafeScale;
-        mvx = (mvx / ml) * sp;
-        mvz = (mvz / ml) * sp;
-        pos.x += mvx * dt;
-        pos.z += mvz * dt;
+      const moving = !isBackstepping && !steered.blocked && en.burstTimer <= 0 && ml > 0.14;
+      const targetRot = moving ? Math.atan2(mvx, mvz) : aimRot;
+
+      let diff = targetRot - en.group.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const turnRate = en.avoidTimer > 0 ? 11.2 : 8.0;
+      const turnStep = diff * (1 - Math.exp(-turnRate * dt));
+      const maxTurn = (en.avoidTimer > 0 ? 8.2 : 6.2) * dt;
+      en.group.rotation.y += Math.max(-maxTurn, Math.min(maxTurn, turnStep));
+
+      let aimDiff = aimRot - en.group.rotation.y;
+      while (aimDiff > Math.PI) aimDiff -= Math.PI * 2;
+      while (aimDiff < -Math.PI) aimDiff += Math.PI * 2;
+
+      let desVx = 0;
+      let desVz = 0;
+      if (moving) {
+        let remDiff = targetRot - en.group.rotation.y;
+        while (remDiff > Math.PI) remDiff -= Math.PI * 2;
+        while (remDiff < -Math.PI) remDiff += Math.PI * 2;
+        const curveScale = Math.abs(remDiff) > 1.2 ? 0.18 : 0.45 + 0.55 * Math.max(0, Math.cos(remDiff));
+        const sp = en.speed * (en.isBoss ? 0.85 : 1) * Math.min(1, ml) * curveScale;
+        desVx = Math.sin(en.group.rotation.y) * sp;
+        desVz = Math.cos(en.group.rotation.y) * sp;
+      } else if (isBackstepping && Math.abs(aimDiff) < 0.55) {
+        const backSp = Math.min(2.2, en.speed * 0.46);
+        desVx = -Math.sin(en.group.rotation.y) * backSp;
+        desVz = -Math.cos(en.group.rotation.y) * backSp;
+      }
+      const accelRate = moving || isBackstepping ? 6.8 : 12.0;
+      const velK = 1 - Math.exp(-accelRate * dt);
+      en.steerVx += (desVx - en.steerVx) * velK;
+      en.steerVz += (desVz - en.steerVz) * velK;
+
+      if (Math.hypot(en.steerVx, en.steerVz) > 0.01) {
+        pos.x += en.steerVx * dt;
+        pos.z += en.steerVz * dt;
         this.resolveCollisions(pos, 0.42 * en.scaleF);
         for (const d of this.arena.doors) d.collide(pos, 0.42 * en.scaleF);
         pos.x = Math.max(-40, Math.min(40, pos.x));
         pos.z = Math.max(-40, Math.min(40, pos.z));
       }
 
-      const aimRot = Math.atan2(dx, dz);
-      const moved = Math.hypot(pos.x - prevX, pos.z - prevZ) > 0.004;
-      const moveRot = moved ? Math.atan2(pos.x - prevX, pos.z - prevZ) : aimRot;
-      const blendAmt = moved && dist > en.preferRange + 3 ? 0.5 : moved ? 0.2 : 0;
-      const targetRot = aimRot + Math.atan2(Math.sin(moveRot - aimRot), Math.cos(moveRot - aimRot)) * blendAmt;
-      let diff = targetRot - en.group.rotation.y;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      en.group.rotation.y += diff * Math.min(1, dt * 7);
+      const stepMoved = Math.hypot(pos.x - prevX, pos.z - prevZ);
+      const wallStalled = moving && Math.hypot(desVx, desVz) > 0.5 && stepMoved < 0.22 * dt;
+      if (isBackstepping) {
+        en.backstepDistLeft = Math.max(0, en.backstepDistLeft - stepMoved);
+      } else if (wallStalled) {
+        en.avoidSign = en.avoidSign !== 0 ? ((-en.avoidSign) as -1 | 1) : (Math.random() < 0.5 ? 1 : -1);
+        en.avoidTimer = 1.4;
+        en.strafeDir = en.avoidSign;
+        en.strafeTimer = 1.4;
+        en.steerVx *= 0.2;
+        en.steerVz *= 0.2;
+      }
+
+      const actVx = wallStalled ? 0 : (pos.x - prevX) / safeDt;
+      const actVz = wallStalled ? 0 : (pos.z - prevZ) / safeDt;
+      const slideK = 1 - Math.exp(-10 * dt);
+      en.steerVx += (actVx - en.steerVx) * slideK;
+      en.steerVz += (actVz - en.steerVz) * slideK;
+
+      const visK = 1 - Math.exp(-(wallStalled ? 18.0 : 8.5) * dt);
+      en.vx += (actVx - en.vx) * visK;
+      en.vz += (actVz - en.vz) * visK;
 
       if (en.contact > 0) {
         en.contactCooldown -= dt;
-        if (en.contactCooldown <= 0 && targetIsPlayer && dist < 1.6) {
+        if (en.contactCooldown <= 0 && targetIsPlayer && dist < 1.65) {
           this.hurtPlayer(en.contact);
           en.contactCooldown = en.contactRate;
         }
@@ -2719,15 +3267,15 @@ export class WaveShooterEngine {
 
       if (en.shoots) {
         en.fireCooldown -= dt;
-        if (en.fireCooldown <= 0 && dist < 50) {
-          const eye = new THREE.Vector3(pos.x, 1.62 * en.scaleF, pos.z);
-          const target = new THREE.Vector3(tx, ty - 0.25, tz);
-          if (this.hasLOS(eye, target)) {
+        const canShootPose = !moving || Math.abs(aimDiff) < 0.36;
+        if (en.fireCooldown <= 0 && dist < 50 && canShootPose && Math.abs(aimDiff) < 0.4) {
+          if (this.hasLOS(eye, losTarget)) {
+            en.losClear = true;
             const acc = Math.max(0.08, en.accuracy - dist * 0.006);
             const hit = Math.random() < acc;
             let endPoint: THREE.Vector3;
             if (hit) {
-              endPoint = target.clone();
+              endPoint = losTarget.clone();
               if (en.targetIsPlayer) this.hurtPlayer(en.damage);
               else {
                 let victim: BotActor | null = null;
@@ -2746,23 +3294,24 @@ export class WaveShooterEngine {
                 }
               }
             } else {
-              endPoint = target.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 2.0, (Math.random() - 0.5) * 2.4));
+              endPoint = losTarget.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 2.0, (Math.random() - 0.5) * 2.4));
             }
-            this.pushTracer(eye.clone(), endPoint, en.isBoss ? 0xff5533 : 0xffcc44);
+            this.pushTracer(eye.clone(), endPoint, en.isBoss ? 0xff3344 : 0xff7a28);
             this.audio.sfxShot(en.isBoss ? 0.16 : 0.1, 700, 70, eye.clone());
             this.spawnSmoke(eye.clone().add(new THREE.Vector3(0, 0.05, 0)), new THREE.Vector3(0, 0.4, 0), 0.35, 0.5, 0xcccccc);
             en.muzzleT = 0.05;
             en.kick = en.isBoss ? 0.3 : 0.25;
             en.fireCooldown = en.fireRate * (0.75 + Math.random() * 0.5);
           } else {
+            en.losClear = false;
             en.fireCooldown = 0.25;
           }
         }
       }
 
-      en.vx = (pos.x - prevX) / safeDt;
-      en.vz = (pos.z - prevZ) / safeDt;
-      en.actor.updateMotion(dt, en.vx, en.vz, en.group.rotation.y, en.kick);
+      const feedVx = Math.hypot(en.vx, en.vz) < 0.12 ? 0 : en.vx;
+      const feedVz = Math.hypot(en.vx, en.vz) < 0.12 ? 0 : en.vz;
+      en.actor.updateMotion(dt, feedVx, feedVz, en.group.rotation.y, en.kick);
       const showHpBar = dist < 44 && (en.isBoss || en.health < en.maxHealth);
       en.actor.updateHealthBar(en.health, en.maxHealth, this.camera.quaternion, en.isBoss, showHpBar);
     }
@@ -2863,16 +3412,18 @@ export class WaveShooterEngine {
     this.wState.switchEnd = performance.now() + 440;
     this.drawTimer = 0.42;
     this.inspectTimer = 0;
-    this.meleeTimer = 0;
     this.wState.spreadAccum = 0;
     this.wState.zoom = false;
+    this.adsBlend = 0;
+    this.vmRecoilZ = 0;
+    this.vmRecoilRotX = 0;
     this.audio.sfxBeep(600, 0.05, 0.07, 'square');
     this.updateWeaponModels();
   }
 
   private triggerInspect() {
     if (this.game.state !== 'playing' || this.paused || this.grenadeThrow.active) return;
-    if (this.wState.reloading || this.wState.zoom || this.meleeTimer > 0 || performance.now() < this.wState.switchEnd) return;
+    if (this.wState.reloading || this.wState.zoom || performance.now() < this.wState.switchEnd) return;
     this.inspectTimer = 2.2;
     this.audio.sfxBeep(520, 0.04, 0.04, 'sine');
   }
@@ -2888,7 +3439,7 @@ export class WaveShooterEngine {
   private startReload() {
     if (this.grenadeThrow.active) return;
     const w = this.weapons[this.wState.index];
-    if (w.category === 'melee' || w.mag <= 0) return;
+    if (w.mag <= 0) return;
     if (this.wState.reloading || w.ammo >= w.mag) return;
     if (performance.now() < this.wState.switchEnd) return;
     this.inspectTimer = 0;
@@ -2898,109 +3449,9 @@ export class WaveShooterEngine {
     this.audio.say('Reloading.');
   }
 
-  private tryMelee(now: number, heavy: boolean) {
-    const w = this.weapons[this.wState.index];
-    if (w.category !== 'melee') return;
-    if (now < this.wState.switchEnd) return;
-    const cooldownMs = heavy ? 680 : 390;
-    if (now - this.wState.lastShot < cooldownMs) return;
-
-    this.wState.lastShot = now;
-    this.inspectTimer = 0;
-    this.meleeHeavy = heavy;
-    this.meleeDuration = heavy ? 0.56 : 0.38;
-    this.meleeTimer = this.meleeDuration;
-    this.audio.sfxKnifeSwing(heavy);
-
-    const origin = this.camera.position.clone();
-    const camDir = this._dir.set(0, 0, -1).applyQuaternion(this.camera.quaternion).clone();
-    const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
-    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
-    const reach = heavy ? 2.85 : 2.45;
-    const dmgMul = 1 + this.upgrades.damage * 0.12 + (this.player.level - 1) * 0.1;
-    const baseDmg = (heavy ? 95 : w.dmg) * dmgMul;
-
-    const offsets: Array<[number, number]> = [
-      [0, 0],
-      [-0.1, 0],
-      [0.1, 0],
-      [0, -0.08],
-      [0, 0.08],
-    ];
-
-    let bestHit: THREE.Intersection | null = null;
-    for (const [ox, oy] of offsets) {
-      const dir = camDir.clone().addScaledVector(camRight, ox).addScaledVector(camUp, oy).normalize();
-      this.shootRay.set(origin, dir);
-      this.shootRay.far = reach;
-      const hits = this.shootRay.intersectObjects(this.raycastTargets, false);
-      if (hits.length > 0) {
-        const h = hits[0];
-        if (!bestHit || h.distance < bestHit.distance) {
-          bestHit = h;
-        }
-        if (h.object.userData.enemy || h.object.userData.bot) {
-          bestHit = h;
-          break;
-        }
-      }
-    }
-
-    if (!bestHit) return;
-
-    const hitNormal = bestHit.face
-      ? bestHit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(bestHit.object.matrixWorld)).normalize()
-      : new THREE.Vector3(0, 1, 0);
-
-    const en = bestHit.object.userData.enemy as EnemyActor | undefined;
-    if (en && !en.dead) {
-      const part: 'head' | 'body' = bestHit.object.userData.part === 'head' ? 'head' : 'body';
-      const isHead = part === 'head';
-      const dmg = baseDmg * (isHead ? (heavy ? 2.0 : w.headMul) : 1);
-      en.lastHitDir.copy(camDir);
-      const killed = this.damageEnemy(en, dmg, part, true);
-      this.cb.onHitMarker({ kill: killed, headshot: isHead });
-      this.audio.sfxKnifeImpact(true);
-      if (isHead) this.audio.sfxHeadshot();
-      else this.audio.sfxHit();
-      this.spawnBlood(bestHit.point.clone(), camDir.clone(), heavy ? 12 : 8);
-      this.camShake = Math.min(0.28, this.camShake + (heavy ? 0.12 : 0.07));
-      return;
-    }
-
-    const bot = bestHit.object.userData.bot as BotActor | undefined;
-    if (bot && bot.team === 'red' && !bot.dead) {
-      const isHead = bestHit.object.userData.part === 'head';
-      const dmg = baseDmg * (isHead ? (heavy ? 2.0 : w.headMul) : 1);
-      bot.lastHitDir.copy(camDir);
-      const killed = this.damageBot(bot, dmg, true, isHead);
-      this.cb.onHitMarker({ kill: killed, headshot: isHead });
-      this.audio.sfxKnifeImpact(true);
-      if (isHead) this.audio.sfxHeadshot();
-      else this.audio.sfxHit();
-      this.spawnBlood(bestHit.point.clone(), camDir.clone(), heavy ? 12 : 8);
-      this.camShake = Math.min(0.28, this.camShake + (heavy ? 0.12 : 0.07));
-      return;
-    }
-
-    this.audio.sfxKnifeImpact(false);
-    this.spawnExpSpark(
-      bestHit.point.clone().addScaledVector(hitNormal, 0.03),
-      hitNormal.clone().multiplyScalar(3.2).add(new THREE.Vector3((Math.random() - 0.5) * 2.5, Math.random() * 2.0, (Math.random() - 0.5) * 2.5)),
-      0.1,
-      0.14,
-      0xffe29a
-    );
-    this.camShake = Math.min(0.2, this.camShake + 0.045);
-  }
-
   private tryFire(now: number) {
     if (this.grenadeThrow.active) return;
     const w = this.weapons[this.wState.index];
-    if (w.category === 'melee') {
-      this.tryMelee(now, false);
-      return;
-    }
     if (this.wState.reloading) return;
     if (now < this.wState.switchEnd) return;
     if (now - this.wState.lastShot < 60000 / w.rpm) return;
@@ -3013,13 +3464,15 @@ export class WaveShooterEngine {
     this.wState.lastShot = now;
     this.inspectTimer = 0;
     w.ammo--;
-    this.player.pitch += w.kick * 0.01 * (this.wState.zoom ? 0.35 : 1);
+    const isZoom = this.wState.zoom;
+    this.player.pitch += w.kick * 0.01 * (isZoom ? (w.zoom ? 0.35 : 0.55) : 1);
     this.player.pitch = Math.min(Math.PI / 2 - 0.01, this.player.pitch);
-    this.wState.spreadAccum = Math.min(0.09, this.wState.spreadAccum + w.spread * 0.9);
-    this.vmGroup.position.z = -0.460 + w.kick * 1.4;
-    this.vmGroup.rotation.x = w.kick * 2.1;
+    this.wState.spreadAccum = Math.min(0.09, this.wState.spreadAccum + w.spread * (isZoom ? 0.55 : 0.9));
+    const kickScale = isZoom && !w.zoom ? 0.45 : 1;
+    this.vmRecoilZ = Math.min(0.075, this.vmRecoilZ + w.kick * 0.85 * kickScale);
+    this.vmRecoilRotX = Math.min(0.18, this.vmRecoilRotX + w.kick * 1.2 * kickScale);
     this.vmKick = Math.min(1, this.vmKick + 0.85);
-    this.camShake = Math.min(0.35, this.camShake + w.kick * 1.6);
+    this.camShake = Math.min(0.35, this.camShake + w.kick * (isZoom ? 1.0 : 1.6));
 
     const flash = this.muzzleFlashes[w.key];
     if (flash) {
@@ -3036,8 +3489,8 @@ export class WaveShooterEngine {
     const muzzleWorldPos = this.camera.position
       .clone()
       .addScaledVector(camDir, 0.72)
-      .addScaledVector(camRight, 0.14)
-      .addScaledVector(camUp, -0.09);
+      .addScaledVector(camRight, 0.14 * (1 - this.adsBlend * 0.85))
+      .addScaledVector(camUp, -0.09 * (1 - this.adsBlend * 0.5));
 
     this.vmFlashLight.position.copy(muzzleWorldPos);
     this.vmFlashLight.intensity = w.key === 'shotgun' || w.key === 'sniper' ? 5.5 : 3.8;
@@ -3069,7 +3522,8 @@ export class WaveShooterEngine {
     this.ejectShell(shellWorld, camRight);
 
     const moving = Math.hypot(this.player.vel.x, this.player.vel.z) > 0.5;
-    const totalSpread = w.spread + (moving ? w.moveSpread : 0) + this.wState.spreadAccum;
+    const adsSpreadMul = isZoom ? (w.zoom ? 0.25 : 0.42) : 1;
+    const totalSpread = (w.spread + (moving ? w.moveSpread * (isZoom ? 0.45 : 1) : 0) + this.wState.spreadAccum) * adsSpreadMul;
     const dmgMul = 1 + this.upgrades.damage * 0.12 + (this.player.level - 1) * 0.1;
     for (let p = 0; p < w.pellets; p++) this.fireRay(w, totalSpread, dmgMul);
   }
@@ -3135,7 +3589,11 @@ export class WaveShooterEngine {
       break;
     }
 
-    const tracerStart = origin.clone().addScaledVector(dir, 0.65).addScaledVector(right, 0.08).addScaledVector(up, -0.07);
+    const tracerStart = origin
+      .clone()
+      .addScaledVector(dir, 0.65)
+      .addScaledVector(right, 0.08 * (1 - this.adsBlend * 0.85))
+      .addScaledVector(up, -0.07 * (1 - this.adsBlend * 0.7));
     this.pushTracer(tracerStart, endPoint, w.key === 'sniper' || w.key === 'scout' ? 0xfff3b0 : 0xffdf6b);
   }
 
@@ -3171,8 +3629,10 @@ export class WaveShooterEngine {
     let moveSpeed = MOVE_BASE * (1 + this.upgrades.speed * 0.08 + (this.player.level - 1) * 0.05);
     if (this.player.wantCrouch) moveSpeed = MOVE_CROUCH;
     else if (this.player.wantSprint) moveSpeed = MOVE_SPRINT * (1 + this.upgrades.speed * 0.08 + (this.player.level - 1) * 0.05);
-    if (this.weapons[this.wState.index]?.category === 'melee' && !this.player.wantCrouch) moveSpeed *= 1.12;
-    if (this.wState.zoom) moveSpeed *= 0.35;
+    if (this.wState.zoom) {
+      const activeW = this.weapons[this.wState.index];
+      moveSpeed *= activeW?.zoom ? 0.35 : 0.65;
+    }
 
     let ix = 0;
     let iz = 0;
@@ -3339,10 +3799,11 @@ export class WaveShooterEngine {
     } else {
       this.camShake = 0;
     }
-    const shakeMag = this.camShake * this.camShake * 0.08;
-    const shakeX = (Math.random() - 0.5) * shakeMag;
-    const shakeY = (Math.random() - 0.5) * shakeMag;
-    const shakeRoll = (Math.random() - 0.5) * shakeMag * 0.45;
+    const shakeT = performance.now() * 0.001;
+    const shakeMag = this.camShake * this.camShake * 0.055;
+    const shakeX = (Math.sin(shakeT * 24) * 0.65 + Math.sin(shakeT * 15.7) * 0.35) * shakeMag;
+    const shakeY = (Math.cos(shakeT * 21) * 0.65 + Math.sin(shakeT * 13.3) * 0.35) * shakeMag;
+    const shakeRoll = Math.sin(shakeT * 18.5) * shakeMag * 0.38;
 
     this.camera.position.set(
       this.player.pos.x + bobX * 0.5 + shakeX,
@@ -3359,15 +3820,17 @@ export class WaveShooterEngine {
       if (this.vmFlashTimer <= 0) this.vmFlashLight.intensity = 0;
     }
 
-    const sprinting = this.player.wantSprint && !this.player.wantCrouch && spd > 5.5;
+    const sprinting = this.player.wantSprint && !this.player.wantCrouch && !this.wState.zoom && spd > 5.5;
     const fovTargetAdd = sprinting ? 6 : 0;
-    this.wState.fovAdd += (fovTargetAdd - this.wState.fovAdd) * Math.min(1, dt * 8);
+    this.wState.fovAdd += (fovTargetAdd - this.wState.fovAdd) * (1 - Math.exp(-8 * dt));
     const w = this.weapons[this.wState.index];
-    const zoomFov = w.zoom && w.zoomFov ? w.zoomFov : 26;
+    const zoomFov = w.zoom ? (w.zoomFov || 26) : (w.adsFov || 52);
     const targetFov = this.wState.zoom ? zoomFov : this.wState.baseFov + this.wState.fovAdd;
-    this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 12);
+    const fovK = 1 - Math.exp(-13 * dt);
+    this.camera.fov += (targetFov - this.camera.fov) * fovK;
     this.camera.updateProjectionMatrix();
-    this.vmCamera.fov = 64 + this.wState.fovAdd * 0.45;
+    const targetVmFov = this.wState.zoom && !w.zoom ? 46 : 56 + this.wState.fovAdd * 0.42;
+    this.vmCamera.fov += (targetVmFov - this.vmCamera.fov) * fovK;
     this.vmCamera.updateProjectionMatrix();
 
     this.vmGroup.visible = !(this.wState.zoom && !!w.zoom) && !this.grenadeThrow.active;
@@ -3418,27 +3881,30 @@ export class WaveShooterEngine {
     }
     if (!this.mouse.down) this.wState.semiLatch = false;
 
-    if (w.category === 'melee') {
-      this.wState.zoom = false;
-      if (this.mouse.right && !this.rightLatch && !this.paused && this.game.state === 'playing') {
-        this.tryMelee(now, true);
-        this.rightLatch = true;
-      }
-      if (!this.mouse.right) this.rightLatch = false;
-    } else {
-      this.wState.zoom = this.mouse.right && !!w.zoom && !this.paused && this.game.state === 'playing';
-      if (!this.mouse.right) this.rightLatch = false;
-    }
+    const canZoom =
+      !this.paused &&
+      this.game.state === 'playing' &&
+      !this.wState.reloading &&
+      !this.grenadeThrow.active &&
+      now >= this.wState.switchEnd;
+    this.wState.zoom = this.mouse.right && canZoom;
     if (this.wState.zoom) this.inspectTimer = 0;
+
+    const targetAds = this.wState.zoom && !w.zoom ? 1 : 0;
+    this.adsBlend += (targetAds - this.adsBlend) * (1 - Math.exp(-15 * dt));
+    if (this.adsBlend < 0.001) this.adsBlend = 0;
 
     this.wState.spreadAccum *= Math.pow(0.02, dt);
     if (this.wState.spreadAccum < 0.0001) this.wState.spreadAccum = 0;
 
     this.vmKick *= Math.pow(0.0008, dt);
     if (this.vmKick < 0.001) this.vmKick = 0;
+    this.vmRecoilZ *= Math.pow(0.0005, dt);
+    if (this.vmRecoilZ < 0.0005) this.vmRecoilZ = 0;
+    this.vmRecoilRotX *= Math.pow(0.0005, dt);
+    if (this.vmRecoilRotX < 0.0005) this.vmRecoilRotX = 0;
     if (this.drawTimer > 0) this.drawTimer = Math.max(0, this.drawTimer - dt);
     if (this.inspectTimer > 0) this.inspectTimer = Math.max(0, this.inspectTimer - dt);
-    if (this.meleeTimer > 0) this.meleeTimer = Math.max(0, this.meleeTimer - dt);
 
     Object.values(this.muzzleFlashes).forEach((f) => {
       const m = f.material as THREE.MeshBasicMaterial;
@@ -3446,16 +3912,16 @@ export class WaveShooterEngine {
     });
 
     const isScoped = this.wState.zoom && !!w.zoom;
-    const isMelee = w.category === 'melee';
+    const adsDamp = 1 - this.adsBlend * 0.85;
     const spd = Math.hypot(this.player.vel.x, this.player.vel.z);
-    const bobAmt = isScoped ? 0 : Math.min(1, spd / 6);
+    const bobAmt = isScoped ? 0 : Math.min(1, spd / 6) * adsDamp;
     const bx = Math.sin(this.player.bob * 2) * 0.011 * bobAmt;
     const by = Math.abs(Math.cos(this.player.bob * 2)) * 0.009 * bobAmt;
     this.mouseDX *= Math.pow(0.001, dt);
     this.mouseDY *= Math.pow(0.001, dt);
-    const swayX = Math.max(-0.045, Math.min(0.045, this.mouseDX * 0.00055));
-    const swayY = Math.max(-0.045, Math.min(0.045, this.mouseDY * 0.00055));
-    const crouchY = this.player.wantCrouch ? -0.018 : 0;
+    const swayX = Math.max(-0.045, Math.min(0.045, this.mouseDX * 0.00055)) * adsDamp;
+    const swayY = Math.max(-0.045, Math.min(0.045, this.mouseDY * 0.00055)) * adsDamp;
+    const crouchY = (this.player.wantCrouch ? -0.018 : 0) * (1 - this.adsBlend * 0.75);
 
     const reloadNorm =
       this.wState.reloading && w.reloadTime > 0
@@ -3463,12 +3929,8 @@ export class WaveShooterEngine {
         : 0;
     const drawNorm = Math.max(0, Math.min(1, this.drawTimer / 0.45));
     const inspectNorm = this.inspectTimer > 0 ? Math.max(0, Math.min(1, 1 - this.inspectTimer / 2.2)) : 0;
-    const slashNorm =
-      this.meleeTimer > 0 && this.meleeDuration > 0
-        ? Math.max(0, Math.min(1, 1 - this.meleeTimer / this.meleeDuration))
-        : 0;
     const sprintNorm =
-      this.player.wantSprint && !this.player.wantCrouch && !isScoped && !this.wState.reloading && spd > 4.5
+      this.player.wantSprint && !this.player.wantCrouch && !this.wState.zoom && !this.wState.reloading && spd > 4.5
         ? Math.min(1, (spd - 4.5) / 2.5)
         : 0;
 
@@ -3484,42 +3946,25 @@ export class WaveShooterEngine {
         : 0;
     const drawDip = drawNorm > 0 ? Math.sin(drawNorm * Math.PI * 0.5) * 0.13 : 0;
 
-    // Approved first-person viewmodel framing + dedicated melee blade stance & slash sweep
-    const baseX = isMelee ? 0.125 : 0.118;
-    const baseY = isMelee ? -0.172 : -0.162;
-    const baseZ = isMelee ? -0.415 : -0.460;
+    // Lowered unobstructed tactical framing + exact sight-axis ADS interpolation
+    const hipPos = w.hipPos ?? [0.170, -0.208, -0.552];
+    const hipRot = w.hipRot ?? [-0.012, 0.085, -0.032];
+    const adsTarget = this.adsTargets[w.key] ?? new THREE.Vector3(0, -0.08, -0.22);
 
-    let slashPosX = 0;
-    let slashPosY = 0;
-    let slashPosZ = 0;
-    let slashRotX = 0;
-    let slashRotY = 0;
-    let slashRotZ = 0;
-    if (slashNorm > 0) {
-      const sEnv = Math.sin(slashNorm * Math.PI);
-      if (this.meleeHeavy) {
-        const thrust = slashNorm < 0.26 ? -slashNorm / 0.26 : Math.sin(((slashNorm - 0.26) / 0.74) * Math.PI);
-        slashPosZ = -0.11 * thrust;
-        slashPosX = -0.045 * sEnv;
-        slashPosY = 0.02 * sEnv;
-        slashRotX = -0.18 * thrust;
-        slashRotZ = 0.24 * sEnv;
-      } else {
-        slashPosX = -0.08 * sEnv;
-        slashPosY = -0.02 * sEnv;
-        slashPosZ = -0.055 * sEnv;
-        slashRotY = 0.42 * sEnv;
-        slashRotZ = 0.36 * sEnv;
-      }
-    }
+    const baseX = THREE.MathUtils.lerp(hipPos[0], adsTarget.x, this.adsBlend);
+    const baseY = THREE.MathUtils.lerp(hipPos[1], adsTarget.y, this.adsBlend);
+    const baseZ = THREE.MathUtils.lerp(hipPos[2], adsTarget.z, this.adsBlend);
+    const strafeRoll = ((this.keys[this.bindings.left] ? 1 : 0) - (this.keys[this.bindings.right] ? 1 : 0)) * 0.024 * adsDamp;
 
-    const targetX = baseX + bx + swayX - (isScoped ? baseX : 0) - inspEnvelope * 0.06 + slashPosX;
-    const targetY = baseY - by + swayY + crouchY - reloadDip + magSeatBump - drawDip + inspEnvelope * 0.035 + slashPosY;
-    const targetZ = baseZ - inspEnvelope * 0.028 + boltPullKick + slashPosZ;
+    const targetX = baseX + bx + swayX - (isScoped ? baseX : 0) - inspEnvelope * 0.06;
+    const targetY = baseY - by + swayY + crouchY - reloadDip + magSeatBump - drawDip + inspEnvelope * 0.035 - sprintNorm * 0.016;
+    const targetZ = baseZ - inspEnvelope * 0.028 + boltPullKick + this.vmRecoilZ;
 
-    this.vmGroup.position.x += (targetX - this.vmGroup.position.x) * Math.min(1, dt * 13);
-    this.vmGroup.position.y += (targetY - this.vmGroup.position.y) * Math.min(1, dt * 13);
-    this.vmGroup.position.z += (targetZ - this.vmGroup.position.z) * Math.min(1, dt * 15);
+    const vmPosK = 1 - Math.exp(-16 * dt);
+    const vmPosZK = 1 - Math.exp(-17 * dt);
+    this.vmGroup.position.x += (targetX - this.vmGroup.position.x) * vmPosK;
+    this.vmGroup.position.y += (targetY - this.vmGroup.position.y) * vmPosK;
+    this.vmGroup.position.z += (targetZ - this.vmGroup.position.z) * vmPosZK;
 
     const reloadRotX =
       reloadNorm > 0
@@ -3529,18 +3974,29 @@ export class WaveShooterEngine {
         : 0;
     const reloadRotZ =
       reloadNorm > 0 ? Math.sin(Math.min(1, reloadNorm / 0.95) * Math.PI) * 0.34 : 0;
-    const targetRotX = (isMelee ? 0.22 : 0.032) + inspEnvelope * 0.14 - drawNorm * 0.35 + reloadRotX + slashRotX;
-    const targetRotY = (isMelee ? 0.16 : -0.152) + inspEnvelope * 0.62 - sprintNorm * 0.12 + slashRotY;
+    const targetRotX =
+      THREE.MathUtils.lerp(hipRot[0], 0, this.adsBlend) +
+      this.vmRecoilRotX +
+      inspEnvelope * 0.14 -
+      drawNorm * 0.35 -
+      sprintNorm * 0.05 +
+      reloadRotX;
+    const targetRotY =
+      THREE.MathUtils.lerp(hipRot[1], 0, this.adsBlend) +
+      inspEnvelope * 0.62 +
+      sprintNorm * 0.16;
     const targetRotZ =
-      (isMelee ? -0.42 : -0.022) +
+      THREE.MathUtils.lerp(hipRot[2], 0, this.adsBlend) +
+      strafeRoll +
       reloadRotZ +
       (inspectNorm > 0 ? Math.sin(inspectNorm * Math.PI * 2) * 0.18 : 0) +
-      sprintNorm * 0.11 +
-      slashRotZ;
+      sprintNorm * 0.11;
 
-    this.vmGroup.rotation.x += (targetRotX - this.vmGroup.rotation.x) * Math.min(1, dt * 13);
-    this.vmGroup.rotation.y += (targetRotY - this.vmGroup.rotation.y) * Math.min(1, dt * 11);
-    this.vmGroup.rotation.z += (targetRotZ - this.vmGroup.rotation.z) * Math.min(1, dt * 11);
+    const vmRotK = 1 - Math.exp(-16 * dt);
+    const vmRotZK = 1 - Math.exp(-15 * dt);
+    this.vmGroup.rotation.x += (targetRotX - this.vmGroup.rotation.x) * vmRotK;
+    this.vmGroup.rotation.y += (targetRotY - this.vmGroup.rotation.y) * vmRotK;
+    this.vmGroup.rotation.z += (targetRotZ - this.vmGroup.rotation.z) * vmRotZK;
 
     this.armsRigs[w.key]?.applyAnim({
       reload: reloadNorm,
@@ -3548,8 +4004,6 @@ export class WaveShooterEngine {
       inspect: inspectNorm,
       kick: this.vmKick,
       sprint: sprintNorm,
-      slash: slashNorm,
-      slashHeavy: this.meleeHeavy,
     });
   }
 
@@ -3814,7 +4268,8 @@ export class WaveShooterEngine {
   private emitHud() {
     const w = this.weapons[this.wState.index];
     const spd = Math.hypot(this.player.vel.x, this.player.vel.z);
-    const gap = Math.min(60, 5 + (this.wState.spreadAccum + w.spread + (spd > 0.5 ? w.moveSpread : 0)) * 700);
+    const gapMul = !w.zoom && this.wState.zoom ? 0.35 : 1;
+    const gap = Math.min(60, 5 + (this.wState.spreadAccum + w.spread + (spd > 0.5 ? w.moveSpread : 0)) * 700 * gapMul);
     const alliesAlive = this.bots.filter((b) => b.team === 'blue' && !b.dead).length;
     const alliesTotal = this.bots.filter((b) => b.team === 'blue').length;
     const enemiesAlive = this.bots.filter((b) => b.team === 'red' && !b.dead).length;
@@ -3856,6 +4311,7 @@ export class WaveShooterEngine {
       weaponName: w.name,
       weaponKey: w.key,
       isScoped: this.wState.zoom && !!w.zoom,
+      isAds: !w.zoom && this.adsBlend > 0.35,
       crosshairGap: gap,
       grenadeName: gInfo.name,
       grenadeColor: gInfo.hudColor,
@@ -4005,9 +4461,10 @@ export class WaveShooterEngine {
       }
       this.updateParticles(dt);
 
+      const renderVm = (this.vmGroup.visible || this.grenadeThrow.active) && (this.game.state === 'playing' || this.game.state === 'intermission');
       this.renderer.autoClear = true;
       this.renderer.render(this.scene, this.camera);
-      if ((this.vmGroup.visible || this.grenadeThrow.active) && (this.game.state === 'playing' || this.game.state === 'intermission')) {
+      if (renderVm) {
         this.renderer.autoClear = false;
         this.renderer.clearDepth();
         this.renderer.render(this.vmScene, this.vmCamera);

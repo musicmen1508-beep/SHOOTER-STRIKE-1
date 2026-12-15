@@ -234,37 +234,37 @@ export function createSculptedHeadGeometry(variant: 'tactical_ct' | 'tactical_t'
       if (z > 0.038) {
         const philtrumEnv =
           smoothstep(-0.037, -0.028, y) * smoothstep(-0.018, -0.024, y) * smoothstep(0.045, 0.075, z);
-        const philtrumGroove = Math.exp(-Math.pow(ax / 0.0036, 2)) * philtrumEnv;
-        const philtrumPillar = Math.exp(-Math.pow((ax - 0.0048) / 0.0028, 2)) * philtrumEnv;
-        z += -0.0014 * philtrumGroove + 0.0011 * philtrumPillar;
+        const philtrumGroove = Math.exp(-Math.pow(ax / 0.0042, 2)) * philtrumEnv;
+        const philtrumPillar = Math.exp(-Math.pow((ax - 0.0052) / 0.0034, 2)) * philtrumEnv;
+        z += -0.0007 * philtrumGroove + 0.00055 * philtrumPillar;
 
         const mouthSpanMask =
-          Math.exp(-Math.pow(ax / 0.0165, 2)) *
-          smoothstep(0.0245, 0.013, ax) *
+          Math.exp(-Math.pow(ax / 0.0175, 2)) *
+          smoothstep(0.025, 0.012, ax) *
           smoothstep(0.04, 0.074, z);
-        const bowCurve = 0.0011 * Math.exp(-Math.pow((ax - 0.0055) / 0.0045, 2));
+        const bowCurve = 0.0006 * Math.exp(-Math.pow((ax - 0.0055) / 0.005, 2));
         const upperLipY = -0.0362 + bowCurve;
-        const upperLipMask = Math.exp(-Math.pow((y - upperLipY) / 0.0041, 2)) * mouthSpanMask;
-        z += 0.0048 * p.lipFullness * upperLipMask;
+        const upperLipMask = Math.exp(-Math.pow((y - upperLipY) / 0.0056, 2)) * mouthSpanMask;
+        z += 0.0018 * p.lipFullness * upperLipMask;
 
         const mouthCreaseMask =
-          Math.exp(-Math.pow((y + 0.0414) / 0.0022, 2)) *
-          Math.exp(-Math.pow(ax / 0.018, 2)) *
-          smoothstep(0.025, 0.014, ax) *
+          Math.exp(-Math.pow((y + 0.0414) / 0.0038, 2)) *
+          Math.exp(-Math.pow(ax / 0.0175, 2)) *
+          smoothstep(0.0245, 0.013, ax) *
           smoothstep(0.04, 0.074, z);
-        z -= 0.0038 * mouthCreaseMask;
+        z -= 0.0011 * mouthCreaseMask;
 
         const lowerSpanMask =
-          Math.exp(-Math.pow(ax / 0.0138, 2)) *
-          smoothstep(0.021, 0.011, ax) *
+          Math.exp(-Math.pow(ax / 0.0148, 2)) *
+          smoothstep(0.022, 0.011, ax) *
           smoothstep(0.04, 0.074, z);
-        const lowerLipMask = Math.exp(-Math.pow((y + 0.0468) / 0.0045, 2)) * lowerSpanMask;
-        z += 0.0047 * p.lipFullness * lowerLipMask;
+        const lowerLipMask = Math.exp(-Math.pow((y + 0.0468) / 0.0058, 2)) * lowerSpanMask;
+        z += 0.0020 * p.lipFullness * lowerLipMask;
 
         const mentolabialMask =
-          Math.exp(-Math.pow(ax / 0.022, 2) - Math.pow((y + 0.0585) / 0.0068, 2)) *
+          Math.exp(-Math.pow(ax / 0.022, 2) - Math.pow((y + 0.0585) / 0.0082, 2)) *
           smoothstep(0.035, 0.07, z);
-        z -= 0.0036 * mentolabialMask;
+        z -= 0.0015 * mentolabialMask;
       }
 
       const chinFlat = Math.exp(-Math.pow(ax / (0.019 * p.chinWidthScale), 2.4));
@@ -603,21 +603,31 @@ function buildSculptedLoftY(
  * Features vastus lateralis sweep, rectus femoris crest, low VMO teardrop above knee, and hamstring bulk.
  */
 export function createSculptedThighGeo(length: number, sideSign: number): THREE.BufferGeometry {
-  return buildSculptedLoftY(length, 18, 14, (t, _theta, lat, ant) => {
+  return buildSculptedLoftY(length, 18, 16, (t, _theta, lat, ant) => {
     const out = lat * sideSign; // +1 outer/lateral, -1 inner/medial
-    const baseR = 0.088 + 0.036 * Math.pow(t, 0.85) + 0.008 * Math.sin(t * Math.PI);
-    const vastusLat = Math.max(0, out) * Math.exp(-Math.pow((t - 0.56) / 0.28, 2)) * 0.017;
-    const rectusFem = Math.max(0, ant) * Math.exp(-Math.pow((t - 0.52) / 0.30, 2)) * 0.014;
+    // t=0 knee .. t~0.80 hip pivot .. t=1.0 proximal pelvis socket insertion
+    const limbT = clamp(t / 0.84, 0, 1);
+    const baseR = 0.068 + 0.023 * Math.pow(limbT, 0.85) + 0.005 * Math.sin(limbT * Math.PI);
+    const vastusLat = Math.max(0, out) * Math.exp(-Math.pow((limbT - 0.56) / 0.28, 2)) * 0.010;
+    const rectusFem = Math.max(0, ant) * Math.exp(-Math.pow((limbT - 0.50) / 0.26, 2)) * 0.007;
     const vmoTeardrop =
-      Math.max(0, -out * 0.7 + ant * 0.55) * Math.exp(-Math.pow((t - 0.20) / 0.14, 2)) * 0.013;
-    const hamstring = Math.max(0, -ant) * Math.exp(-Math.pow((t - 0.58) / 0.27, 2)) * 0.016;
-    const gluteHip = Math.max(0, -ant * 0.75 + out * 0.45) * smoothstep(0.68, 1.0, t) * 0.016;
-    const kneeTaper = 1 - Math.exp(-Math.pow(t / 0.16, 2)) * 0.06;
+      Math.max(0, -out * 0.7 + ant * 0.55) * Math.exp(-Math.pow((limbT - 0.20) / 0.14, 2)) * 0.009;
+    const hamstring = Math.max(0, -ant) * Math.exp(-Math.pow((limbT - 0.58) / 0.27, 2)) * 0.011;
+    const gluteBack = Math.max(0, -ant) * smoothstep(0.68, 0.96, limbT) * 0.012;
+    const kneeTaper = 1 - Math.exp(-Math.pow(limbT / 0.16, 2)) * 0.06;
+    const socketFit = 1 - 0.14 * smoothstep(0.84, 1.0, t);
 
-    const rx = (baseR * 0.96 + vastusLat + vmoTeardrop * 0.7 + gluteHip * 0.5) * kneeTaper;
-    const rz = (baseR * 1.04 + rectusFem + hamstring + gluteHip + vmoTeardrop * 0.5) * kneeTaper;
-    const offX = sideSign * (0.006 * Math.sin(t * Math.PI * 0.85) - 0.004 * smoothstep(0, 0.4, t));
-    const offZ = 0.006 * Math.sin(t * Math.PI);
+    const rx = (baseR * 0.98 + vastusLat + vmoTeardrop * 0.7) * kneeTaper * socketFit;
+    const rz = (baseR * 1.01 + rectusFem + hamstring + gluteBack + vmoTeardrop * 0.4) * kneeTaper * socketFit;
+    const offX =
+      sideSign *
+      (0.005 * Math.sin(limbT * Math.PI * 0.85) -
+        0.004 * smoothstep(0, 0.4, limbT) -
+        0.016 * smoothstep(0.74, 1.0, t));
+    const offZ =
+      0.003 * Math.sin(limbT * Math.PI) -
+      0.014 * smoothstep(0.40, 0.82, t) -
+      0.014 * smoothstep(0.76, 1.0, t);
     return { rx, rz, offX, offZ };
   });
 }
@@ -828,14 +838,14 @@ export function createSculptedPhalanxGeo(
   for (let r = 0; r < rows; r++) {
     const t = r / zSegs;
     const z = -t * length;
-    // Joint condyle flares at base & tip with anatomical shaft waist in the middle
-    const proxCondyle = Math.exp(-Math.pow((t - 0.12) / 0.11, 2)) * 0.10;
-    const shaftWaist = -Math.exp(-Math.pow((t - 0.50) / 0.20, 2)) * 0.11;
+    // Gentle, continuous gloved finger taper without harsh bony joint flares
+    const proxCondyle = Math.exp(-Math.pow((t - 0.12) / 0.14, 2)) * 0.02;
+    const shaftWaist = -Math.exp(-Math.pow((t - 0.50) / 0.24, 2)) * 0.02;
     const distCondyle = isDistal
-      ? -Math.pow(Math.max(0, (t - 0.58) / 0.42), 1.65) * 0.28
-      : Math.exp(-Math.pow((t - 0.88) / 0.11, 2)) * 0.09;
+      ? -Math.pow(Math.max(0, (t - 0.58) / 0.42), 1.65) * 0.24
+      : Math.exp(-Math.pow((t - 0.88) / 0.14, 2)) * 0.02;
     const endSeal = smoothstep(0, 0.06, t) * (isDistal ? smoothstep(1.0, 0.86, t) : smoothstep(1.0, 0.94, t));
-    const taper = (1 - t * (isDistal ? 0.16 : 0.12) + proxCondyle + shaftWaist + distCondyle) * (0.64 + 0.36 * endSeal);
+    const taper = (1 - t * (isDistal ? 0.14 : 0.09) + proxCondyle + shaftWaist + distCondyle) * (0.78 + 0.22 * endSeal);
 
     for (let c = 0; c < cols; c++) {
       const u = c / radialSegs;
@@ -923,4 +933,3 @@ export function createSculptedPhalanxGeo(
   geo.computeBoundingSphere();
   return geo;
 }
-
