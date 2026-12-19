@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { loadWaveAssets } from './wave/assetLoader';
+import { LoadedWaveAssets, loadWaveAssets } from './wave/assetLoader';
 import {
   ACTION_LABELS,
   ARMORY_CATEGORIES,
@@ -15,8 +15,10 @@ import {
   WeaponCategory,
 } from './wave/types';
 import { WaveShooterEngine } from './wave/WaveShooterEngine';
+import { HandLabConfig } from './wave/handLabConfig';
+import { HandLabStudio } from './components/HandLabStudio';
 
-type MenuTab = 'play' | 'shop' | 'controls' | 'saves' | 'bonus';
+type MenuTab = 'play' | 'shop' | 'controls' | 'saves' | 'bonus' | 'hands';
 
 const INITIAL_HUD: WaveHudSnapshot = {
   state: 'menu',
@@ -168,6 +170,7 @@ function WaveShooterApp() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
   const [ready, setReady] = useState(false);
+  const [loadedAssets, setLoadedAssets] = useState<LoadedWaveAssets | null>(null);
   const [contextLost, setContextLost] = useState(false);
 
   const [hud, setHud] = useState<WaveHudSnapshot>(INITIAL_HUD);
@@ -297,6 +300,7 @@ function WaveShooterApp() {
         engine.syncExternalMeta(readStoredCoins(), 0, readStoredPurchases());
         if (radarRef.current) engine.setRadarCanvas(radarRef.current);
         engineRef.current = engine;
+        setLoadedAssets(assets);
         setReady(true);
 
         // Daily bonus check on load (matches index_14552113.html)
@@ -377,6 +381,14 @@ function WaveShooterApp() {
   useEffect(() => {
     engineRef.current?.setInputBlocked(pendingBind !== null || adActive || hud.state === 'menu');
   }, [pendingBind, adActive, hud.state]);
+
+  const handleHandLabConfigChange = useCallback((cfg: HandLabConfig) => {
+    engineRef.current?.reloadHandLabConfig(cfg);
+  }, []);
+
+  const handleBackFromHandLab = useCallback(() => {
+    setActiveTab('play');
+  }, []);
 
   // Delayed Game Over panel (matches original 1400ms dramatic reveal)
   useEffect(() => {
@@ -1411,13 +1423,13 @@ function WaveShooterApp() {
       )}
 
       {/* Mobile FPS + Shooter Strike Menu Hub (#menu) */}
-      {ready && hud.state === 'menu' && (
+      {ready && hud.state === 'menu' && activeTab !== 'hands' && (
         <div
           onPointerDown={() => engineRef.current?.audio.init()}
           className="fixed inset-0 z-[100] flex flex-col items-center justify-start sm:justify-center overflow-y-auto px-4 py-5 text-[#ddd]"
           style={{ background: 'radial-gradient(ellipse at top,#1b2634 0%,#06090e 78%)' }}
         >
-          <div className="w-full max-w-[940px] flex flex-col">
+          <div className="w-full max-w-[1040px] flex flex-col">
             {/* Compact Top Header Bar (Neon-Drive Launcher + Mobile FPS Clarity) */}
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#ffb440]/20">
               <div>
@@ -1453,6 +1465,7 @@ function WaveShooterApp() {
                   ['controls', '⌨ УПРАВЛЕНИЕ'],
                   ['saves', '💾 СОХРАНЕНИЯ'],
                   ['bonus', '🎁 БОНУСЫ'],
+                  ['hands', '✋ ЛАБОРАТОРИЯ РУК'],
                 ] as Array<[MenuTab, string]>
               ).map(([tab, label]) => {
                 const active = activeTab === tab;
@@ -1865,6 +1878,17 @@ function WaveShooterApp() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Hand & Grip Lab Studio (Main Menu Tab) */}
+      {ready && hud.state === 'menu' && activeTab === 'hands' && loadedAssets && (
+        <HandLabStudio
+          assets={loadedAssets}
+          initialWeaponKey={previewWeaponKey}
+          onConfigChange={handleHandLabConfigChange}
+          onBackToMenu={handleBackFromHandLab}
+          onNotify={showToast}
+        />
       )}
 
       {/* Main Menu 3D-Armory Modal */}

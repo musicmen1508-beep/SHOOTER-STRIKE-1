@@ -8,7 +8,9 @@ import {
   FirstPersonArmsRig,
   FirstPersonGrenadeRig,
   LoadedWaveAssets,
+  WEAPON_GRIP_PROFILES,
 } from './assetLoader';
+import { HandLabConfig, loadHandLabConfig, resolveWeaponLabValues } from './handLabConfig';
 import { WaveAudioEngine } from './audioEngine';
 import { createWaveSoldierActor, WaveSoldierActor } from './soldierFactory';
 import {
@@ -287,6 +289,11 @@ export class WaveShooterEngine {
   private weapons: WeaponRuntime[] = WEAPON_CONFIGS.map((w) => ({ ...w, ammo: w.mag }));
   private weaponModels: Record<string, THREE.Object3D> = {};
   private armsRigs: Record<string, FirstPersonArmsRig> = {};
+  private handLabConfig: HandLabConfig = loadHandLabConfig();
+  private effectiveFraming: Record<
+    string,
+    { hipPos: [number, number, number]; hipRot: [number, number, number]; vmScale: number }
+  > = {};
   private grenadeRig: FirstPersonGrenadeRig;
   private grenadeThrow = {
     active: false,
@@ -506,20 +513,27 @@ export class WaveShooterEngine {
       gunPivot.rotation.y = Math.PI;
       holder.add(gunPivot);
 
-      const armsRig = createFirstPersonArmsRig(w);
+      const baseProfile = WEAPON_GRIP_PROFILES[w.key];
+      const resolved = baseProfile ? resolveWeaponLabValues(w, baseProfile, this.handLabConfig) : null;
+      const vmScale = resolved ? resolved.vmScale : w.vmScale;
+      const hipPos = resolved ? resolved.hipPos : (w.hipPos ?? [0.170, -0.208, -0.552]);
+      const hipRot = resolved ? resolved.hipRot : (w.hipRot ?? [-0.012, 0.085, -0.032]);
+      this.effectiveFraming[w.key] = { hipPos, hipRot, vmScale };
+
+      const armsRig = createFirstPersonArmsRig(w, { labConfig: this.handLabConfig });
       holder.add(armsRig.root);
       this.armsRigs[w.key] = armsRig;
 
       // Scale holder uniformly so gun + tactical hands stay 1:1 locked together at standardized class size
-      holder.scale.setScalar(w.vmScale);
+      holder.scale.setScalar(vmScale);
       holder.visible = false;
       this.vmGroup.add(holder);
       this.weaponModels[w.key] = holder;
 
       const sOff = srcModel?.userData?.sightOffset as THREE.Vector3 | undefined;
-      const sx = (sOff ? sOff.x : 0) * w.vmScale;
-      const sy = (sOff ? sOff.y : 0.08) * w.vmScale;
-      const sz = (sOff ? sOff.z : 0) * w.vmScale;
+      const sx = (sOff ? sOff.x : 0) * vmScale;
+      const sy = (sOff ? sOff.y : 0.08) * vmScale;
+      const sz = (sOff ? sOff.z : 0) * vmScale;
       this.adsTargets[w.key] = new THREE.Vector3(sx, -sy, (w.adsZ ?? -0.22) + sz);
 
       const flash = new THREE.Mesh(
@@ -564,6 +578,45 @@ export class WaveShooterEngine {
 
   public setVolume(v: number) {
     this.audio.setVolume(v);
+  }
+
+  public getLoadedAssets(): LoadedWaveAssets {
+    return this.assets;
+  }
+
+  public reloadHandLabConfig(config?: HandLabConfig) {
+    this.handLabConfig = config ? config : loadHandLabConfig();
+    for (const w of this.weapons) {
+      const holder = this.weaponModels[w.key];
+      if (!holder) continue;
+      const oldRig = this.armsRigs[w.key];
+      if (oldRig) {
+        holder.remove(oldRig.root);
+        oldRig.root.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.geometry) {
+            obj.geometry.dispose();
+          }
+        });
+      }
+      const nextRig = createFirstPersonArmsRig(w, { labConfig: this.handLabConfig });
+      holder.add(nextRig.root);
+      this.armsRigs[w.key] = nextRig;
+
+      const baseProfile = WEAPON_GRIP_PROFILES[w.key];
+      const resolved = baseProfile ? resolveWeaponLabValues(w, baseProfile, this.handLabConfig) : null;
+      const vmScale = resolved ? resolved.vmScale : w.vmScale;
+      const hipPos = resolved ? resolved.hipPos : (w.hipPos ?? [0.170, -0.208, -0.552]);
+      const hipRot = resolved ? resolved.hipRot : (w.hipRot ?? [-0.012, 0.085, -0.032]);
+      this.effectiveFraming[w.key] = { hipPos, hipRot, vmScale };
+
+      holder.scale.setScalar(vmScale);
+      const srcModel = this.assets.waveWeapons[w.key];
+      const sOff = srcModel?.userData?.sightOffset as THREE.Vector3 | undefined;
+      const sx = (sOff ? sOff.x : 0) * vmScale;
+      const sy = (sOff ? sOff.y : 0.08) * vmScale;
+      const sz = (sOff ? sOff.z : 0) * vmScale;
+      this.adsTargets[w.key] = new THREE.Vector3(sx, -sy, (w.adsZ ?? -0.22) + sz);
+    }
   }
 
   public syncExternalMeta(coins: number, xp: number, purchases: Record<string, boolean>) {
@@ -852,6 +905,10 @@ export class WaveShooterEngine {
     this.paused = false;
     this.armoryOpen = false;
     this.clearAllKeys();
+    const latestLabConfig = loadHandLabConfig();
+    if (JSON.stringify(latestLabConfig) !== JSON.stringify(this.handLabConfig)) {
+      this.reloadHandLabConfig(latestLabConfig);
+    }
     this.vmGroup.visible = true;
     this.menuPurchases = { ...opts.purchases };
     this.player.coins = opts.coins;
@@ -3947,8 +4004,9 @@ export class WaveShooterEngine {
     const drawDip = drawNorm > 0 ? Math.sin(drawNorm * Math.PI * 0.5) * 0.13 : 0;
 
     // Lowered unobstructed tactical framing + exact sight-axis ADS interpolation
-    const hipPos = w.hipPos ?? [0.170, -0.208, -0.552];
-    const hipRot = w.hipRot ?? [-0.012, 0.085, -0.032];
+    const framing = this.effectiveFraming[w.key];
+    const hipPos = framing?.hipPos ?? w.hipPos ?? [0.170, -0.208, -0.552];
+    const hipRot = framing?.hipRot ?? w.hipRot ?? [-0.012, 0.085, -0.032];
     const adsTarget = this.adsTargets[w.key] ?? new THREE.Vector3(0, -0.08, -0.22);
 
     const baseX = THREE.MathUtils.lerp(hipPos[0], adsTarget.x, this.adsBlend);

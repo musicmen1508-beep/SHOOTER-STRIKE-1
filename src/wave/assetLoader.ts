@@ -3,6 +3,15 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { HOLD, SoldierMeta, W } from '../strike/types';
 import { createRoundedBox, createSculptedPhalanxGeo, createTaperedLimb } from '../strike/sculptedHead';
 import { GrenadeType, GRENADE_TYPES, WaveWeaponConfig, WEAPON_CONFIGS } from './types';
+import {
+  FingerKey,
+  FingerOverrideMap,
+  HandFistTuning,
+  HandLabConfig,
+  HandSide,
+  loadHandLabConfig,
+  resolveWeaponLabValues,
+} from './handLabConfig';
 
 export const ARENA_DTEX_KEYS = [
   'dtex4',
@@ -1257,12 +1266,13 @@ export interface FirstPersonArmsRig {
     kick: number;
     sprint: number;
   }) => void;
+  setFingerHighlight?: (handSide: HandSide | null, fingerKey: FingerKey | null) => void;
 }
 
-type GripStyle = 'pistol' | 'cclamp' | 'cradle' | 'foregrip';
-type MagType = 'pistol' | 'smg' | 'curved_ak' | 'stanag' | 'p90_top' | 'sniper' | 'drum' | 'shell';
+export type GripStyle = 'pistol' | 'cclamp' | 'cradle' | 'foregrip';
+export type MagType = 'pistol' | 'smg' | 'curved_ak' | 'stanag' | 'p90_top' | 'sniper' | 'drum' | 'shell';
 
-interface WeaponGripProfile {
+export interface WeaponGripProfile {
   rightPos: [number, number, number];
   rightRot?: [number, number, number];
   leftPos: [number, number, number];
@@ -1272,146 +1282,179 @@ interface WeaponGripProfile {
   magType: MagType;
   magWell: [number, number, number];
   boltPos: [number, number, number];
+  rightPalmRotOffset?: [number, number, number];
+  leftPalmRotOffset?: [number, number, number];
+  fingerDefaults?: {
+    right?: FingerOverrideMap;
+    left?: FingerOverrideMap;
+  };
 }
 
-const WEAPON_GRIP_PROFILES: Record<string, WeaponGripProfile> = {
+export const WEAPON_GRIP_PROFILES: Record<string, WeaponGripProfile> = {
   pistol: {
-    rightPos: [0.017, -0.03, 0.082],
+    rightPos: [0.035, -0.034, 0.123],
     rightRot: [-0.06, 0.07, -0.09],
     leftPos: [-0.09, -0.25, 0.16],
     leftRot: [0.05, -0.08, 0.04],
     gripStyle: 'pistol',
-    gripWidth: 0.02,
+    gripWidth: 0.0205,
     magType: 'pistol',
     magWell: [0.008, -0.082, 0.08],
     boltPos: [-0.01, 0.024, 0.048],
+    fingerDefaults: {
+      right: {
+        thumb: { c1: -0.24, c2: 0.10, yaw: -0.18, roll: 0.08, offsetX: -0.004, offsetY: 0.002, offsetZ: -0.002 },
+        index: { c1: 0.25, c2: 0.08, c3: -0.24, yaw: 0.18, roll: -0.04, offsetY: 0.004, offsetZ: 0.003 },
+        middle: { c1: 0.00, c2: 0.08, c3: 0.02, offsetZ: -0.004 },
+        ring: { c1: 0.06, c2: 0.16, c3: 0.08, offsetZ: -0.004 },
+        pinky: { c1: 0.14, c2: 0.26, c3: 0.14, offsetZ: -0.004 },
+      },
+    },
   },
   glock: {
-    rightPos: [0.017, -0.03, 0.082],
+    rightPos: [0.035, -0.036, 0.126],
     rightRot: [-0.06, 0.07, -0.09],
     leftPos: [-0.09, -0.25, 0.16],
     leftRot: [0.05, -0.08, 0.04],
     gripStyle: 'pistol',
-    gripWidth: 0.02,
+    gripWidth: 0.027,
     magType: 'pistol',
     magWell: [0.008, -0.082, 0.08],
     boltPos: [-0.01, 0.024, 0.05],
   },
   p228: {
-    rightPos: [0.018, -0.034, 0.084],
+    rightPos: [0.034, -0.038, 0.128],
     rightRot: [-0.06, 0.07, -0.09],
     leftPos: [-0.09, -0.25, 0.16],
     leftRot: [0.05, -0.08, 0.04],
     gripStyle: 'pistol',
-    gripWidth: 0.02,
+    gripWidth: 0.026,
     magType: 'pistol',
     magWell: [0.008, -0.082, 0.084],
     boltPos: [-0.01, 0.024, 0.05],
   },
   fiveseven: {
-    rightPos: [0.018, -0.036, 0.086],
+    rightPos: [0.030, -0.040, 0.136],
     rightRot: [-0.06, 0.07, -0.09],
     leftPos: [-0.09, -0.25, 0.16],
     leftRot: [0.05, -0.08, 0.04],
     gripStyle: 'pistol',
-    gripWidth: 0.02,
+    gripWidth: 0.021,
     magType: 'pistol',
     magWell: [0.008, -0.082, 0.086],
     boltPos: [-0.01, 0.024, 0.052],
   },
   deagle: {
-    rightPos: [0.021, -0.028, 0.106],
+    rightPos: [0.022, -0.028, 0.142],
     rightRot: [-0.06, 0.07, -0.09],
     leftPos: [-0.09, -0.25, 0.17],
     leftRot: [0.05, -0.08, 0.04],
     gripStyle: 'pistol',
-    gripWidth: 0.017,
+    gripWidth: 0.014,
     magType: 'pistol',
     magWell: [0.009, -0.086, 0.096],
     boltPos: [-0.012, 0.026, 0.056],
   },
   mp5: {
-    rightPos: [0.015, -0.042, 0.158],
-    rightRot: [-0.03, 0.03, -0.04],
-    leftPos: [-0.010, 0.034, -0.145],
-    leftRot: [0.03, 0.05, -0.04],
+    rightPos: [0.020, -0.014, 0.184],
+    rightRot: [-0.20, 0.04, -0.04],
+    leftPos: [-0.011, 0.038, -0.114],
+    leftRot: [-0.14, -0.22, 0.30],
     gripStyle: 'foregrip',
-    gripWidth: 0.026,
+    gripWidth: 0.02045,
     magType: 'smg',
     magWell: [-0.004, -0.072, -0.032],
     boltPos: [-0.028, 0.032, -0.105],
+    rightPalmRotOffset: [0.04, -0.12, -0.34],
+    leftPalmRotOffset: [-0.12, 0.04, 0.94],
+    fingerDefaults: {
+      right: {
+        thumb: { c1: 0.1, c2: 0.06, yaw: -0.36, roll: -0.04, offsetX: 0.014, offsetY: -0.015, offsetZ: -0.007 },
+        index: { c1: 0.12, c2: 0.02, c3: -0.06, yaw: 0.14, roll: -0.03, offsetX: 0.003, offsetY: 0.003, offsetZ: 0.006 },
+        middle: { c1: -0.19, c2: -0.11, c3: 0.09, yaw: 0.0, roll: 0.0, offsetZ: -0.006 },
+        ring: { c1: -0.17, c2: -0.09, c3: 0.11, yaw: 0.0, roll: -0.04, offsetX: -0.001, offsetY: -0.002, offsetZ: -0.003 },
+        pinky: { c1: -0.11, c2: -0.03, c3: 0.15, yaw: 0.0, roll: -0.08, offsetX: -0.002, offsetY: -0.003, offsetZ: -0.001 },
+      },
+      left: {
+        thumb: { c1: 0.04, c2: 0.16, yaw: -0.98, roll: 0.04, offsetX: 0.008, offsetY: 0.008, offsetZ: 0.004 },
+        index: { c1: 0.19, c2: 0.21, c3: 0.145, yaw: 0.0, roll: -0.03 },
+        middle: { c1: 0.16, c2: 0.18, c3: 0.125, yaw: 0.0, roll: -0.01 },
+        ring: { c1: 0.13, c2: 0.15, c3: 0.105, yaw: 0.0, roll: 0.01 },
+        pinky: { c1: 0.11, c2: 0.13, c3: 0.085, yaw: 0.0, roll: 0.03 },
+      },
+    },
   },
   ump: {
-    rightPos: [0.015, -0.012, 0.03],
+    rightPos: [0.022, -0.018, 0.064],
     rightRot: [-0.03, 0.03, -0.04],
-    leftPos: [-0.010, 0.006, -0.152],
-    leftRot: [0.03, 0.05, -0.04],
+    leftPos: [-0.004, 0.009, -0.16],
+    leftRot: [-0.08, -0.32, 0.85],
     gripStyle: 'foregrip',
-    gripWidth: 0.022,
+    gripWidth: 0.020,
     magType: 'smg',
     magWell: [-0.004, -0.078, -0.068],
     boltPos: [-0.028, 0.032, -0.115],
   },
   p90: {
-    rightPos: [0.015, -0.014, 0.016],
+    rightPos: [0.022, -0.016, 0.052],
     rightRot: [-0.03, 0.03, -0.04],
-    leftPos: [-0.010, 0.006, -0.138],
-    leftRot: [0.03, 0.05, -0.04],
+    leftPos: [-0.004, -0.084, -0.172],
+    leftRot: [-0.08, -0.32, 0.85],
     gripStyle: 'foregrip',
-    gripWidth: 0.023,
+    gripWidth: 0.018,
     magType: 'p90_top',
     magWell: [-0.01, 0.044, -0.045],
     boltPos: [-0.026, 0.016, -0.04],
   },
   m3: {
-    rightPos: [0.015, 0.006, 0.184],
+    rightPos: [0.020, 0.006, 0.208],
     rightRot: [-0.03, 0.03, -0.04],
-    leftPos: [-0.010, -0.040, -0.142],
-    leftRot: [0.03, 0.05, -0.04],
+    leftPos: [-0.004, -0.042, -0.15],
+    leftRot: [-0.08, -0.32, 0.85],
     gripStyle: 'foregrip',
-    gripWidth: 0.022,
+    gripWidth: 0.018,
     magType: 'shell',
     magWell: [-0.008, -0.052, 0.02],
     boltPos: [-0.024, 0.016, 0.055],
   },
   shotgun: {
-    rightPos: [0.015, 0.01, 0.184],
+    rightPos: [0.023, 0.008, 0.208],
     rightRot: [-0.03, 0.03, -0.04],
-    leftPos: [-0.010, -0.031, -0.144],
-    leftRot: [0.03, 0.05, -0.04],
+    leftPos: [-0.004, -0.039, -0.144],
+    leftRot: [-0.08, -0.32, 0.85],
     gripStyle: 'foregrip',
-    gripWidth: 0.020,
+    gripWidth: 0.017,
     magType: 'shell',
     magWell: [-0.008, -0.052, 0.015],
     boltPos: [-0.024, 0.016, 0.045],
   },
   famas: {
-    rightPos: [0.015, -0.032, 0.146],
+    rightPos: [0.028, -0.032, 0.198],
     rightRot: [-0.03, 0.03, -0.04],
-    leftPos: [-0.010, 0.015, -0.14],
-    leftRot: [0.03, 0.05, -0.04],
+    leftPos: [-0.004, 0.012, -0.14],
+    leftRot: [-0.08, -0.32, 0.85],
     gripStyle: 'foregrip',
-    gripWidth: 0.024,
+    gripWidth: 0.021,
     magType: 'stanag',
     magWell: [-0.004, -0.078, 0.01],
     boltPos: [-0.022, 0.052, 0.02],
   },
   galil: {
-    rightPos: [0.015, -0.008, 0.16],
+    rightPos: [0.019, -0.010, 0.204],
     rightRot: [-0.03, 0.03, -0.04],
-    leftPos: [-0.010, 0.019, -0.142],
-    leftRot: [0.03, 0.05, -0.04],
+    leftPos: [-0.004, 0.017, -0.142],
+    leftRot: [-0.08, -0.32, 0.85],
     gripStyle: 'foregrip',
-    gripWidth: 0.020,
+    gripWidth: 0.016,
     magType: 'curved_ak',
     magWell: [-0.004, -0.088, 0.01],
     boltPos: [-0.026, 0.024, 0.06],
   },
   m4: {
-    rightPos: [0.015, -0.032, 0.148],
+    rightPos: [0.027, -0.030, 0.198],
     rightRot: [-0.03, 0.03, -0.04],
-    leftPos: [-0.010, 0.012, -0.144],
-    leftRot: [0.03, 0.05, -0.04],
+    leftPos: [-0.004, 0.003, -0.144],
+    leftRot: [-0.08, -0.32, 0.85],
     gripStyle: 'foregrip',
     gripWidth: 0.025,
     magType: 'stanag',
@@ -1419,32 +1462,50 @@ const WEAPON_GRIP_PROFILES: Record<string, WeaponGripProfile> = {
     boltPos: [-0.02, 0.036, 0.105],
   },
   rifle: {
-    rightPos: [0.015, 0.005, 0.195],
-    rightRot: [-0.03, 0.03, -0.04],
-    leftPos: [-0.010, 0.014, -0.142],
-    leftRot: [0.03, 0.05, -0.04],
+    rightPos: [0.021, -0.018, 0.362],
+    rightRot: [-0.22, 0.04, -0.04],
+    leftPos: [-0.017, 0.021, -0.115],
+    leftRot: [-0.04, -0.22, 0.42],
     gripStyle: 'foregrip',
-    gripWidth: 0.024,
+    gripWidth: 0.020,
     magType: 'curved_ak',
     magWell: [-0.004, -0.096, 0.095],
     boltPos: [0.01, 0.032, 0.145],
+    rightPalmRotOffset: [0.06, -0.14, -0.34],
+    leftPalmRotOffset: [-0.14, 0.06, 0.86],
+    fingerDefaults: {
+      right: {
+        thumb: { c1: -0.04, c2: 0.16, yaw: 0.04, roll: -0.18, offsetX: 0.010, offsetY: -0.015, offsetZ: 0.002 },
+        index: { c1: 0.13, c2: -0.06, c3: -0.36, yaw: 0.015, roll: -0.02, offsetX: -0.0075, offsetY: 0.0125, offsetZ: -0.009 },
+        middle: { c1: -0.04, c2: -0.22, c3: -0.18, offsetZ: 0.002 },
+        ring: { c1: -0.02, c2: -0.20, c3: -0.16, offsetZ: 0.004 },
+        pinky: { c1: 0.00, c2: -0.16, c3: -0.14, offsetZ: 0.006 },
+      },
+      left: {
+        thumb: { c1: 0.16, c2: 0.44, yaw: -0.92, roll: 0.16 },
+        index: { c1: 0.36, c2: 0.42, c3: 0.24, yaw: 0.08 },
+        middle: { c1: 0.28, c2: 0.34, c3: 0.20, yaw: 0.0 },
+        ring: { c1: 0.26, c2: 0.32, c3: 0.20, yaw: 0.0 },
+        pinky: { c1: 0.26, c2: 0.34, c3: 0.22, yaw: -0.02 },
+      },
+    },
   },
   aug: {
-    rightPos: [0.015, -0.052, 0.032],
+    rightPos: [0.018, -0.052, 0.068],
     rightRot: [-0.03, 0.03, -0.04],
-    leftPos: [-0.014, -0.008, -0.068],
-    leftRot: [0.02, 0.04, 0.04],
+    leftPos: [-0.004, -0.068, -0.10],
+    leftRot: [-0.08, -0.32, 0.85],
     gripStyle: 'foregrip',
-    gripWidth: 0.022,
+    gripWidth: 0.016,
     magType: 'stanag',
     magWell: [-0.004, -0.088, 0.175],
     boltPos: [-0.03, 0.028, 0.02],
   },
   sg552: {
-    rightPos: [0.015, -0.052, 0.142],
+    rightPos: [0.021, -0.052, 0.182],
     rightRot: [-0.03, 0.03, -0.04],
-    leftPos: [-0.010, 0.031, -0.148],
-    leftRot: [0.03, 0.05, -0.04],
+    leftPos: [-0.004, 0.050, -0.148],
+    leftRot: [-0.08, -0.32, 0.85],
     gripStyle: 'foregrip',
     gripWidth: 0.026,
     magType: 'stanag',
@@ -1452,45 +1513,45 @@ const WEAPON_GRIP_PROFILES: Record<string, WeaponGripProfile> = {
     boltPos: [-0.026, 0.028, 0.03],
   },
   scout: {
-    rightPos: [0.006, 0.006, 0.2],
+    rightPos: [0.012, 0.004, 0.226],
     rightRot: [-0.03, 0.03, -0.04],
-    leftPos: [-0.018, -0.025, -0.125],
-    leftRot: [0.03, 0.05, -0.04],
+    leftPos: [-0.014, -0.028, -0.135],
+    leftRot: [-0.08, -0.32, 0.85],
     gripStyle: 'foregrip',
-    gripWidth: 0.020,
+    gripWidth: 0.016,
     magType: 'sniper',
     magWell: [-0.004, -0.072, 0.11],
     boltPos: [-0.022, 0.036, 0.17],
   },
   sniper: {
-    rightPos: [0.007, 0.004, 0.202],
+    rightPos: [0.012, 0.004, 0.224],
     rightRot: [-0.03, 0.03, -0.04],
-    leftPos: [-0.017, -0.024, -0.105],
-    leftRot: [0.03, 0.05, -0.04],
+    leftPos: [-0.012, -0.026, -0.125],
+    leftRot: [-0.08, -0.32, 0.85],
     gripStyle: 'foregrip',
-    gripWidth: 0.020,
+    gripWidth: 0.016,
     magType: 'sniper',
     magWell: [-0.004, -0.075, 0.11],
     boltPos: [-0.022, 0.036, 0.175],
   },
   g3sg1: {
-    rightPos: [0.005, -0.012, 0.192],
+    rightPos: [0.011, -0.012, 0.222],
     rightRot: [-0.03, 0.03, -0.04],
-    leftPos: [-0.019, -0.048, -0.128],
-    leftRot: [0.03, 0.05, -0.04],
+    leftPos: [-0.015, -0.050, -0.135],
+    leftRot: [-0.08, -0.32, 0.85],
     gripStyle: 'foregrip',
-    gripWidth: 0.020,
+    gripWidth: 0.016,
     magType: 'sniper',
     magWell: [-0.004, -0.082, 0.095],
     boltPos: [-0.024, 0.034, -0.02],
   },
   negev: {
-    rightPos: [0.016, -0.06, 0.084],
+    rightPos: [0.025, -0.058, 0.114],
     rightRot: [-0.03, 0.03, -0.04],
-    leftPos: [-0.024, -0.048, -0.228],
-    leftRot: [0.03, 0.05, -0.04],
-    gripStyle: 'cradle',
-    gripWidth: 0.03,
+    leftPos: [-0.004, -0.068, -0.225],
+    leftRot: [-0.08, -0.32, 0.85],
+    gripStyle: 'foregrip',
+    gripWidth: 0.032,
     magType: 'drum',
     magWell: [0.02, -0.088, -0.055],
     boltPos: [-0.032, 0.022, 0.01],
@@ -2120,6 +2181,433 @@ function buildContouredKnuckleShell(mats: FpsArmMaterialSet, spanY = 0.056, dept
   return g;
 }
 
+let cachedHighlightMats: {
+  leather: THREE.MeshStandardMaterial;
+  fabric: THREE.MeshStandardMaterial;
+  palm: THREE.MeshStandardMaterial;
+} | null = null;
+
+function getFingerHighlightMaterials() {
+  if (cachedHighlightMats) return cachedHighlightMats;
+  const base = getFpsArmMaterials();
+  const makeHl = (src: THREE.MeshStandardMaterial) => {
+    const m = src.clone();
+    m.emissive.setHex(0xff9f24);
+    m.emissiveIntensity = 0.42;
+    return m;
+  };
+  cachedHighlightMats = {
+    leather: makeHl(base.gloveLeather),
+    fabric: makeHl(base.gloveFingerFabric),
+    palm: makeHl(base.palmGripMat),
+  };
+  return cachedHighlightMats;
+}
+
+function tagFingerMesh(
+  mesh: THREE.Mesh,
+  handSide: HandSide,
+  fingerKey: FingerKey,
+  role: 'leather' | 'fabric' | 'palm'
+): THREE.Mesh {
+  mesh.userData.handSide = handSide;
+  mesh.userData.fingerKey = fingerKey;
+  mesh.userData.matRole = role;
+  mesh.userData.origMaterial = mesh.material;
+  return mesh;
+}
+
+/**
+ * Builds the exact Wizard War Legendary 3D closed-fist geometry (`buildFPVArm` palm + 3-joint
+ * cylindrical phalanges + dorsal armor lames + 2-joint locking thumb) in our tactical
+ * glove & carbon-plate materials.
+ * - `side = 1`  => Right hand (`palm.rotation = (+0.16, +0.20, -1.12)`, middle/ring/pinky fist + trigger index)
+ * - `side = -1` => Left hand  (`palm.rotation = (+0.16, -0.20, +1.12)`, full 4-finger closed fist)
+ */
+function buildWizardWarFist(
+  mats: FpsArmMaterialSet,
+  side: -1 | 1,
+  hs: number,
+  curlBias: number,
+  options: { triggerIndex?: boolean; pitchOffset?: number; handTuning?: HandFistTuning } = {}
+): {
+  palm: THREE.Group;
+  gripFingers: GlovedDigitRig[];
+  indexFinger: GlovedDigitRig | null;
+  thumb: GlovedDigitRig;
+  wristSocket: THREE.Vector3;
+} {
+  const handSide: HandSide = side === 1 ? 'right' : 'left';
+  const ht = options.handTuning;
+  const handScale = hs * (ht?.scale ?? 1);
+  const palmW = ht?.palmWidth ?? 1;
+  const palmT = ht?.palmThickness ?? 1;
+  const palmL = ht?.palmLength ?? 1;
+
+  const innerDir = -side; // +1 on Left hand (toward center), -1 on Right hand (toward center)
+  const palm = new THREE.Group();
+  palm.rotation.set(
+    0.16 + (options.pitchOffset ?? 0) + (ht?.palmPitch ?? 0),
+    side * 0.20 + (ht?.palmYaw ?? 0),
+    -side * 1.12 + (ht?.palmRoll ?? 0)
+  );
+
+  const palmMeshGroup = new THREE.Group();
+  palmMeshGroup.scale.set(palmW, palmT, palmL);
+  palm.add(palmMeshGroup);
+
+  // Sculpted metacarpal palm & wrist carpal bridge
+  const palmCore = new THREE.Mesh(
+    createRoundedBox(0.084 * handScale, 0.028 * handScale, 0.106 * handScale, 0.013 * handScale, 3),
+    mats.gloveLeather
+  );
+  palmCore.position.set(0, 0, -0.004 * handScale);
+  palmMeshGroup.add(palmCore);
+
+  const carpalBridge = new THREE.Mesh(
+    createRoundedBox(0.072 * handScale, 0.025 * handScale, 0.040 * handScale, 0.011 * handScale, 2),
+    mats.gloveLeather
+  );
+  carpalBridge.position.set(0, 0.001 * handScale, 0.043 * handScale);
+  palmMeshGroup.add(carpalBridge);
+
+  // Thenar (thumb-base inner cushion) & Hypothenar (outer pinky flank) + palmar grip pad
+  const thenar = new THREE.Mesh(new THREE.SphereGeometry(0.021 * handScale, 12, 10), mats.palmGripMat);
+  thenar.scale.set(0.82, 0.66, 1.38);
+  thenar.position.set(innerDir * 0.031 * handScale, -0.008 * handScale, 0.010 * handScale);
+  thenar.rotation.y = innerDir * 0.25;
+  palmMeshGroup.add(thenar);
+
+  const hypothenar = new THREE.Mesh(new THREE.SphereGeometry(0.019 * handScale, 10, 8), mats.palmGripMat);
+  hypothenar.scale.set(0.70, 0.64, 1.34);
+  hypothenar.position.set(-innerDir * 0.033 * handScale, -0.008 * handScale, 0.012 * handScale);
+  palmMeshGroup.add(hypothenar);
+
+  const gripPad = new THREE.Mesh(
+    createRoundedBox(0.064 * handScale, 0.006 * handScale, 0.070 * handScale, 0.003 * handScale, 2),
+    mats.palmGripMat
+  );
+  gripPad.position.set(0, -0.014 * handScale, -0.004 * handScale);
+  palmMeshGroup.add(gripPad);
+
+  // Low-profile tactical dorsal armor lames & smooth knuckle guard bar
+  const dorsalLameBack = new THREE.Mesh(
+    createRoundedBox(0.076 * handScale, 0.0072 * handScale, 0.044 * handScale, 0.0036 * handScale, 2),
+    mats.armorPlate
+  );
+  dorsalLameBack.position.set(0, 0.0138 * handScale, 0.020 * handScale);
+  dorsalLameBack.rotation.x = -0.05;
+  palmMeshGroup.add(dorsalLameBack);
+
+  const dorsalLameMid = new THREE.Mesh(
+    createRoundedBox(0.080 * handScale, 0.0075 * handScale, 0.046 * handScale, 0.0038 * handScale, 2),
+    mats.armorPlate
+  );
+  dorsalLameMid.position.set(0, 0.0145 * handScale, -0.016 * handScale);
+  dorsalLameMid.rotation.x = 0.04;
+  palmMeshGroup.add(dorsalLameMid);
+
+  const knuckleGuard = new THREE.Mesh(
+    createRoundedBox(0.082 * handScale, 0.009 * handScale, 0.021 * handScale, 0.0044 * handScale, 2),
+    mats.armorPlate
+  );
+  knuckleGuard.position.set(0, 0.0122 * handScale, -0.048 * handScale);
+  knuckleGuard.rotation.x = 0.14;
+  palmMeshGroup.add(knuckleGuard);
+
+  // 2-Joint Opposable Locking Thumb on inner ridge (MCP -> IP)
+  const thumbT = ht?.fingers?.thumb;
+  const thumbLenS = thumbT?.lengthScale ?? 1;
+  const thumbThkS = thumbT?.thicknessScale ?? 1;
+  const thumbMcp = new THREE.Group();
+  const isRightTrig = Boolean(options.triggerIndex);
+  thumbMcp.position.set(
+    innerDir * (isRightTrig ? 0.048 : 0.041) * handScale * palmW + (thumbT?.offsetX ?? 0),
+    (isRightTrig ? -0.006 : -0.008) * handScale * palmT + (thumbT?.offsetY ?? 0),
+    (isRightTrig ? 0.002 : -0.003) * handScale * palmL + (thumbT?.offsetZ ?? 0)
+  );
+  const tC1 = (isRightTrig ? -0.34 : -0.20) - curlBias * 0.25 + (thumbT?.c1 ?? 0);
+  const tC2 = (isRightTrig ? -0.22 : -0.36) - curlBias * 0.38 + (thumbT?.c2 ?? 0);
+  thumbMcp.rotation.set(
+    tC1,
+    innerDir * (isRightTrig ? -0.36 : 0.44) + (thumbT?.yaw ?? 0),
+    -innerDir * (isRightTrig ? -0.12 : 0.34) + (thumbT?.roll ?? 0)
+  );
+  palm.add(thumbMcp);
+
+  const thkScale = handScale * thumbThkS;
+  thumbMcp.add(
+    tagFingerMesh(
+      new THREE.Mesh(new THREE.SphereGeometry(0.0112 * thkScale, 10, 8), mats.gloveLeather),
+      handSide,
+      'thumb',
+      'leather'
+    )
+  );
+
+  const thumbProxLen = 0.049 * handScale * thumbLenS;
+  const thumbProxLeather = tagFingerMesh(
+    new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0102 * thkScale, 0.0124 * thkScale, thumbProxLen, 12),
+      mats.gloveLeather
+    ),
+    handSide,
+    'thumb',
+    'leather'
+  );
+  thumbProxLeather.rotation.x = Math.PI / 2;
+  thumbProxLeather.position.z = -thumbProxLen * 0.5;
+  thumbMcp.add(thumbProxLeather);
+
+  const thumbProxPad = tagFingerMesh(
+    new THREE.Mesh(new THREE.SphereGeometry(0.009 * thkScale, 8, 6), mats.palmGripMat),
+    handSide,
+    'thumb',
+    'palm'
+  );
+  thumbProxPad.scale.set(0.90, 0.62, 1.38);
+  thumbProxPad.position.set(0, -0.0074 * thkScale, -thumbProxLen * 0.5);
+  thumbMcp.add(thumbProxPad);
+
+  const thumbIp = new THREE.Group();
+  thumbIp.position.set(0, 0, -thumbProxLen);
+  thumbIp.rotation.set(tC2, innerDir * (isRightTrig ? 0.14 : 0.52), thumbT?.c3 ?? 0);
+  thumbMcp.add(thumbIp);
+
+  thumbIp.add(
+    tagFingerMesh(
+      new THREE.Mesh(new THREE.SphereGeometry(0.0098 * thkScale, 10, 8), mats.gloveLeather),
+      handSide,
+      'thumb',
+      'leather'
+    )
+  );
+
+  const thumbDistLen = 0.035 * handScale * thumbLenS;
+  const thumbDistLeather = tagFingerMesh(
+    new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0080 * thkScale, 0.0098 * thkScale, thumbDistLen, 12),
+      mats.gloveFingerFabric
+    ),
+    handSide,
+    'thumb',
+    'fabric'
+  );
+  thumbDistLeather.rotation.x = Math.PI / 2;
+  thumbDistLeather.position.z = -thumbDistLen * 0.5;
+  thumbIp.add(thumbDistLeather);
+
+  const thumbDistTip = tagFingerMesh(
+    new THREE.Mesh(new THREE.SphereGeometry(0.0082 * thkScale, 10, 8), mats.gloveLeather),
+    handSide,
+    'thumb',
+    'leather'
+  );
+  thumbDistTip.scale.set(0.96, 0.84, 1.14);
+  thumbDistTip.position.set(0, -0.0008 * thkScale, -thumbDistLen);
+  thumbIp.add(thumbDistTip);
+
+  const thumbDistPad = tagFingerMesh(
+    new THREE.Mesh(new THREE.SphereGeometry(0.0084 * thkScale, 8, 6), mats.palmGripMat),
+    handSide,
+    'thumb',
+    'palm'
+  );
+  thumbDistPad.scale.set(0.92, 0.60, 1.28);
+  thumbDistPad.position.set(0, -0.0056 * thkScale, -thumbDistLen * 0.58);
+  thumbIp.add(thumbDistPad);
+
+  const thumb: GlovedDigitRig = {
+    group: thumbMcp,
+    p1: thumbMcp,
+    p2: thumbIp,
+    p3: thumbIp,
+    restC1: tC1,
+    restC2: tC2,
+    restC3: tC2,
+  };
+
+  // 4 Cylindrical 3-Joint Fingers (0: Index, 1: Middle, 2: Ring, 3: Pinky)
+  const fingerKeys: FingerKey[] = ['index', 'middle', 'ring', 'pinky'];
+  const fingerOffsets = [
+    innerDir * 0.031 * handScale,
+    innerDir * 0.010 * handScale,
+    innerDir * -0.011 * handScale,
+    innerDir * -0.031 * handScale,
+  ];
+  const fingerLens = [0.106 * handScale, 0.116 * handScale, 0.106 * handScale, 0.086 * handScale];
+  const fingerThickness = [0.84, 0.86, 0.80, 0.72];
+
+  const gripFingers: GlovedDigitRig[] = [];
+  let indexFinger: GlovedDigitRig | null = null;
+
+  fingerOffsets.forEach((xOff, idx) => {
+    const fKey = fingerKeys[idx];
+    const ft = ht?.fingers?.[fKey];
+    const fLen = fingerLens[idx] * (ft?.lengthScale ?? 1);
+    const fThick = fingerThickness[idx] * handScale * (ft?.thicknessScale ?? 1);
+    const isTrigIdx = Boolean(options.triggerIndex && idx === 0);
+
+    const mcp = new THREE.Group();
+    mcp.position.set(
+      xOff * palmW + (ft?.offsetX ?? 0),
+      0.004 * handScale * palmT + (ft?.offsetY ?? 0),
+      -0.053 * handScale * palmL + (ft?.offsetZ ?? 0)
+    );
+    const splayAng = (idx - 1.5) * -0.04 * innerDir;
+    const c1 = (isTrigIdx ? -0.10 : -0.96 - idx * 0.02 - curlBias * 0.45) + (ft?.c1 ?? 0);
+    const c2 = (isTrigIdx ? -0.32 : -1.16 - idx * 0.02 - curlBias * 0.55) + (ft?.c2 ?? 0);
+    const c3 = (isTrigIdx ? -0.22 : -0.82 - idx * 0.02 - curlBias * 0.35) + (ft?.c3 ?? 0);
+    mcp.rotation.set(
+      c1,
+      (isTrigIdx ? innerDir * 0.18 : 0) + (ft?.yaw ?? 0),
+      (isTrigIdx ? innerDir * 0.12 : splayAng) + (ft?.roll ?? 0)
+    );
+    palm.add(mcp);
+
+    mcp.add(
+      tagFingerMesh(
+        new THREE.Mesh(new THREE.SphereGeometry(0.0114 * fThick, 10, 8), mats.gloveLeather),
+        handSide,
+        fKey,
+        'leather'
+      )
+    );
+
+    // Proximal Phalanx
+    const proxLen = fLen * 0.42;
+    const proxLeather = tagFingerMesh(
+      new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0106 * fThick, 0.0124 * fThick, proxLen, 12),
+        mats.gloveLeather
+      ),
+      handSide,
+      fKey,
+      'leather'
+    );
+    proxLeather.rotation.x = Math.PI / 2;
+    proxLeather.position.z = -proxLen * 0.5;
+    mcp.add(proxLeather);
+
+    const proxPad = tagFingerMesh(
+      new THREE.Mesh(new THREE.SphereGeometry(0.0094 * fThick, 8, 6), mats.palmGripMat),
+      handSide,
+      fKey,
+      'palm'
+    );
+    proxPad.scale.set(0.88, 0.58, 1.38);
+    proxPad.position.set(0, -0.0074 * fThick, -proxLen * 0.5);
+    mcp.add(proxPad);
+
+    // PIP Joint + Intermediate Phalanx
+    const pip = new THREE.Group();
+    pip.position.set(0, 0, -proxLen);
+    pip.rotation.x = c2;
+    mcp.add(pip);
+
+    pip.add(
+      tagFingerMesh(
+        new THREE.Mesh(new THREE.SphereGeometry(0.0104 * fThick, 10, 8), mats.gloveLeather),
+        handSide,
+        fKey,
+        'leather'
+      )
+    );
+
+    const midLen = fLen * 0.34;
+    const midLeather = tagFingerMesh(
+      new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0092 * fThick, 0.0106 * fThick, midLen, 12),
+        mats.gloveFingerFabric
+      ),
+      handSide,
+      fKey,
+      'fabric'
+    );
+    midLeather.rotation.x = Math.PI / 2;
+    midLeather.position.z = -midLen * 0.5;
+    pip.add(midLeather);
+
+    const midPad = tagFingerMesh(
+      new THREE.Mesh(new THREE.SphereGeometry(0.0084 * fThick, 8, 6), mats.palmGripMat),
+      handSide,
+      fKey,
+      'palm'
+    );
+    midPad.scale.set(0.86, 0.56, 1.32);
+    midPad.position.set(0, -0.0066 * fThick, -midLen * 0.5);
+    pip.add(midPad);
+
+    // DIP Joint + Tapered Distal Fingertip
+    const dip = new THREE.Group();
+    dip.position.set(0, 0, -midLen);
+    dip.rotation.x = c3;
+    pip.add(dip);
+
+    dip.add(
+      tagFingerMesh(
+        new THREE.Mesh(new THREE.SphereGeometry(0.0090 * fThick, 10, 8), mats.gloveLeather),
+        handSide,
+        fKey,
+        'leather'
+      )
+    );
+
+    const distLen = fLen * 0.24;
+    const distLeather = tagFingerMesh(
+      new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0076 * fThick, 0.0092 * fThick, distLen, 12),
+        mats.gloveLeather
+      ),
+      handSide,
+      fKey,
+      'leather'
+    );
+    distLeather.rotation.x = Math.PI / 2;
+    distLeather.position.z = -distLen * 0.5;
+    dip.add(distLeather);
+
+    const distTipCap = tagFingerMesh(
+      new THREE.Mesh(new THREE.SphereGeometry(0.0078 * fThick, 10, 8), mats.gloveLeather),
+      handSide,
+      fKey,
+      'leather'
+    );
+    distTipCap.scale.set(0.96, 0.84, 1.12);
+    distTipCap.position.set(0, -0.0006 * handScale, -distLen);
+    dip.add(distTipCap);
+
+    const pulpPad = tagFingerMesh(
+      new THREE.Mesh(new THREE.SphereGeometry(0.0078 * fThick, 8, 6), mats.palmGripMat),
+      handSide,
+      fKey,
+      'palm'
+    );
+    pulpPad.scale.set(0.90, 0.58, 1.24);
+    pulpPad.position.set(0, -0.0052 * fThick, -distLen * 0.55);
+    dip.add(pulpPad);
+
+    const rig: GlovedDigitRig = {
+      group: mcp,
+      p1: mcp,
+      p2: pip,
+      p3: dip,
+      restC1: c1,
+      restC2: c2,
+      restC3: c3,
+    };
+
+    if (isTrigIdx) {
+      indexFinger = rig;
+    } else {
+      gripFingers.push(rig);
+    }
+  });
+
+  const wristSocket = new THREE.Vector3(0, 0, 0.044 * handScale * palmL).applyQuaternion(palm.quaternion);
+  return { palm, gripFingers, indexFinger, thumb, wristSocket };
+}
+
 const fpsPalmGeoCache = new Map<string, THREE.BufferGeometry>();
 
 function getFpsPalmGeo(
@@ -2388,8 +2876,8 @@ function buildFpsArmChain(
     parent.updateMatrix();
     sleeveHost = ikRoot;
     wristOrigin.applyMatrix4(parent.matrix);
-    elbowOrigin.applyMatrix4(parent.matrix);
-    shoulderOrigin.applyMatrix4(parent.matrix);
+    elbowOrigin.add(parent.position);
+    shoulderOrigin.add(parent.position);
   }
 
   const restForearmLen = Math.max(0.14, wristOrigin.distanceTo(elbowOrigin));
@@ -2521,30 +3009,13 @@ interface GripWidthOffsets {
   rightCurl1Delta: number;
 }
 
-function attachPreservingArmPose(cluster: THREE.Group, obj: THREE.Object3D, qInv: THREE.Quaternion) {
-  obj.position.applyQuaternion(qInv);
-  obj.quaternion.premultiply(qInv);
-  cluster.add(obj);
-}
-
 function computeGripWidthOffsets(
   profile: WeaponGripProfile,
-  category: WaveWeaponConfig['category'],
-  key?: string
+  _category: WaveWeaponConfig['category'],
+  _key?: string
 ): GripWidthOffsets {
-  let baseWidth = profile.gripWidth;
-  if (profile.gripStyle === 'pistol') {
-    // 0.020 pistols (USP-S, Glock-18, P228, Five-SeveN) stay at dw = 0; slim Deagle gets dw = -0.003
-    baseWidth = 0.020;
-  } else if (key === 'aug' || category === 'heavy') {
-    // Preserve AUG vertical grip post and NEGEV untouched (dw = 0)
-    baseWidth = profile.gripWidth;
-  } else {
-    // Vertical fist baseline (0.024): tighter wrap on slim forends (0.020 -> -0.004), roomier on MP5/SG552 (+0.002)
-    baseWidth = 0.024;
-  }
-
-  const dw = THREE.MathUtils.clamp(profile.gripWidth - baseWidth, -0.004, 0.008);
+  const baseWidth = profile.gripStyle === 'pistol' ? 0.021 : 0.021;
+  const dw = THREE.MathUtils.clamp(profile.gripWidth - baseWidth, -0.008, 0.012);
   return {
     dw,
     leftFingerX: dw * 0.45,
@@ -2560,7 +3031,10 @@ function computeGripWidthOffsets(
  * contoured carbon knuckle armor, flush per-weapon grips, live trigger-finger pull, and
  * 4-phase reload choreography.
  */
-export function createFirstPersonArmsRig(cfg: WaveWeaponConfig): FirstPersonArmsRig {
+export function createFirstPersonArmsRig(
+  cfg: WaveWeaponConfig,
+  options: { labConfig?: HandLabConfig } = {}
+): FirstPersonArmsRig {
   const root = new THREE.Group();
   const mats = getFpsArmMaterials();
 
@@ -2576,7 +3050,7 @@ export function createFirstPersonArmsRig(cfg: WaveWeaponConfig): FirstPersonArms
       ? [-0.022, fallbackRightPos[1] - 0.01, fallbackRightPos[2] - 0.002]
       : [-0.021, -0.041, Math.min(-0.125, -hold.fz * s)];
 
-  const profile: WeaponGripProfile = WEAPON_GRIP_PROFILES[cfg.key] || {
+  const baseProfile: WeaponGripProfile = WEAPON_GRIP_PROFILES[cfg.key] || {
     rightPos: fallbackRightPos,
     rightRot: [-0.03, 0.03, -0.04],
     leftPos: fallbackLeftPos,
@@ -2588,9 +3062,20 @@ export function createFirstPersonArmsRig(cfg: WaveWeaponConfig): FirstPersonArms
     boltPos: [-0.024, 0.028, 0.09],
   };
 
+  const labCfg = options.labConfig ?? loadHandLabConfig();
+  const resolved = resolveWeaponLabValues(cfg, baseProfile, labCfg);
+  const profile: WeaponGripProfile = {
+    ...baseProfile,
+    rightPos: resolved.rightPos,
+    rightRot: resolved.rightRot,
+    leftPos: resolved.leftPos,
+    leftRot: resolved.leftRot,
+    gripWidth: resolved.gripWidth,
+  };
+
   const gripOff = computeGripWidthOffsets(profile, cfg.category, cfg.key);
 
-  // === RIGHT ARM (Zero-Gap Clenched Torch/Combat Fist & Live Trigger Finger) ===
+  // === RIGHT ARM (Exact Wizard War 3-Joint Closed Fist + Live Trigger Finger) ===
   const rightArm = new THREE.Group();
   const restRightPos = new THREE.Vector3(...profile.rightPos);
   const restRightRot = new THREE.Euler(...(profile.rightRot || [0, 0, 0]));
@@ -2602,365 +3087,69 @@ export function createFirstPersonArmsRig(cfg: WaveWeaponConfig): FirstPersonArms
   root.add(rightIkRoot, leftIkRoot);
 
   const isPistolGrip = profile.gripStyle === 'pistol';
-  const rHandCluster = new THREE.Group();
-  if (isPistolGrip) {
-    // Wizard-War-inspired full wraparound combat fist: palm tilted into camera plane so clenched fingers, knuckles & thumb lock read cleanly
-    rHandCluster.rotation.set(0.15, -0.10, -0.22);
-    buildTacticalPalmBase(rHandCluster, mats, -1, 1.06, 1.04, 1.06);
+  const showLeftAlways = isPistolGrip && resolved.showLeftOnPistol;
+  const rScale =
+    (isPistolGrip
+      ? THREE.MathUtils.clamp(0.75 + (profile.gripWidth - 0.014) * 7.5, 0.75, 0.85)
+      : THREE.MathUtils.clamp(0.75 + (profile.gripWidth - 0.016) * 2.5, 0.74, 0.80)) *
+    resolved.rightScale;
+  const rCurlBias = THREE.MathUtils.clamp(-gripOff.dw * 28, -0.20, 0.28);
+  const rFist = buildWizardWarFist(mats, 1, rScale, rCurlBias, {
+    triggerIndex: true,
+    pitchOffset: isPistolGrip ? 0.02 : 0.04,
+    handTuning: resolved.rightHand,
+  });
+  rightArm.add(rFist.palm);
 
-    const rKnuckle = buildContouredKnuckleShell(mats, 0.058, 0.026);
-    rKnuckle.position.set(0.0195, 0.001, -0.014);
-    rHandCluster.add(rKnuckle);
+  const rIndexFinger: GlovedDigitRig | null = rFist.indexFinger;
+  const rThumbRig: GlovedDigitRig | null = rFist.thumb;
+  const rightGripFingers: GlovedDigitRig[] = rFist.gripFingers;
 
-    // Sculpted inner thenar wrap bridging backstrap cleanly around the left edge of the grip into the opposable thumb root
-    const pistolThenarBridge = new THREE.Mesh(
-      createRoundedBox(0.036, 0.024, 0.032, 0.010, 2),
-      mats.gloveLeather
-    );
-    pistolThenarBridge.position.set(-0.018, 0.015, 0.007);
-    pistolThenarBridge.rotation.set(0.08, 0.12, -0.16);
-    rHandCluster.add(pistolThenarBridge);
-
-    const pistolThenarPad = new THREE.Mesh(new THREE.SphereGeometry(0.016, 12, 10), mats.palmGripMat);
-    pistolThenarPad.scale.set(1.05, 0.78, 1.25);
-    pistolThenarPad.position.set(-0.025, 0.012, 0.001);
-    rHandCluster.add(pistolThenarPad);
-  } else {
-    rHandCluster.rotation.set(0.18, -0.12, -0.14);
-    buildTacticalPalmBase(rHandCluster, mats, -1, 1.0, 1.0, 1.0);
-
-    const rKnuckle = buildContouredKnuckleShell(mats, 0.055, 0.024);
-    rKnuckle.position.set(0.019, 0.001, -0.014);
-    rHandCluster.add(rKnuckle);
-  }
-  rightArm.add(rHandCluster);
-  const rClusterInvQ = rHandCluster.quaternion.clone().invert();
-
-  let rIndexFinger: GlovedDigitRig | null = null;
-  let rThumbRig: GlovedDigitRig | null = null;
-  const rightGripFingers: GlovedDigitRig[] = [];
-
-  if (isPistolGrip) {
-    // Index finger poised cleanly along frame & trigger guard for live fire squeeze
-    rIndexFinger = buildGlovedDigit(
-      mats,
-      0.029,
-      0.020,
-      0.014,
-      0.0082,
-      -0.04,
-      -0.62,
-      -0.52,
-      0.14,
-      -Math.PI / 2 - 0.04
-    );
-    rIndexFinger.group.position.set(0.012, 0.020, -0.016);
-    rHandCluster.add(rIndexFinger.group);
-
-    // Three full-wrap lower fingers curling tightly around front strap as a solid closed fist
-    const rPistolGripSpecs = [
-      { x: 0.012, y: 0.004, z: -0.016, l1: 0.036, l2: 0.027, l3: 0.019, r: 0.0088, c1: -0.26, c2: -1.24, c3: -1.26, yaw: 0.02, roll: -Math.PI / 2 - 0.04 },
-      { x: 0.011, y: -0.009, z: -0.014, l1: 0.034, l2: 0.025, l3: 0.017, r: 0.0085, c1: -0.28, c2: -1.26, c3: -1.26, yaw: 0.02, roll: -Math.PI / 2 - 0.06 },
-      { x: 0.009, y: -0.022, z: -0.011, l1: 0.030, l2: 0.021, l3: 0.015, r: 0.0080, c1: -0.30, c2: -1.24, c3: -1.22, yaw: 0.03, roll: -Math.PI / 2 - 0.08 },
-    ];
-    for (const sp of rPistolGripSpecs) {
-      const f = buildGlovedDigit(
-        mats,
-        sp.l1,
-        sp.l2,
-        sp.l3,
-        sp.r,
-        sp.c1 + gripOff.rightCurl1Delta,
-        sp.c2,
-        sp.c3,
-        sp.yaw,
-        sp.roll
-      );
-      f.group.position.set(sp.x + gripOff.rightFingerX, sp.y, sp.z);
-      rHandCluster.add(f.group);
-      rightGripFingers.push(f);
-    }
-  } else {
-    // Index finger poised neatly inside trigger guard (animated on fire & trigger discipline)
-    rIndexFinger = buildGlovedDigit(
-      mats,
-      0.028,
-      0.021,
-      0.014,
-      0.0078,
-      -0.11,
-      -0.66,
-      -0.48,
-      0.26,
-      -Math.PI / 2 - 0.08
-    );
-    rIndexFinger.group.position.set(0.012, 0.0195, -0.018);
-    attachPreservingArmPose(rHandCluster, rIndexFinger.group, rClusterInvQ);
-
-    // Middle, ring, pinky clinch tightly side-by-side tucked flush under grip/stock without protruding past left edge
-    const rGripSpecs = [
-      { x: 0.016, y: 0.004, z: -0.018, l1: 0.019, l2: 0.014, l3: 0.010, r: 0.0074, c1: -0.58, c2: -1.52, c3: -1.16, yaw: 0.16 },
-      { x: 0.0145, y: -0.0085, z: -0.016, l1: 0.0175, l2: 0.0125, l3: 0.0095, r: 0.0071, c1: -0.60, c2: -1.54, c3: -1.18, yaw: 0.18 },
-      { x: 0.012, y: -0.0205, z: -0.013, l1: 0.0155, l2: 0.011, l3: 0.0085, r: 0.0067, c1: -0.62, c2: -1.50, c3: -1.12, yaw: 0.20 },
-    ];
-    for (const sp of rGripSpecs) {
-      const f = buildGlovedDigit(
-        mats,
-        sp.l1,
-        sp.l2,
-        sp.l3,
-        sp.r,
-        sp.c1 + gripOff.rightCurl1Delta,
-        sp.c2,
-        sp.c3,
-        sp.yaw,
-        -Math.PI / 2 - 0.14
-      );
-      f.group.position.set(sp.x + gripOff.rightFingerX, sp.y, sp.z);
-      attachPreservingArmPose(rHandCluster, f.group, rClusterInvQ);
-      rightGripFingers.push(f);
-    }
-  }
-
-  // Right thumb locks the clenched fist closed over index/middle knuckle or tang
-  if (isPistolGrip) {
-    rThumbRig = buildGlovedThumb(mats, 0.029, 0.021, 0.0096, -0.14, -0.42, -0.20, Math.PI * 0.34);
-    rThumbRig.group.position.set(-0.041 - gripOff.dw * 0.6, 0.019, -0.004);
-    rHandCluster.add(rThumbRig.group);
-  } else {
-    const rThumb = buildGlovedThumb(mats, 0.025, 0.02, 0.0088, -0.22, -0.76, 0.24, Math.PI * 0.42);
-    rThumb.group.position.set(-0.01, 0.021, -0.002);
-    attachPreservingArmPose(rHandCluster, rThumb.group, rClusterInvQ);
-    rThumbRig = rThumb;
-  }
-
-  const rWristSocket = new THREE.Vector3(0, 0, 0.032).applyQuaternion(rHandCluster.quaternion);
   const rightArmIk = buildFpsArmChain(
     rightArm,
     mats,
-    rWristSocket,
-    isPistolGrip ? new THREE.Vector3(0.125, -0.098, 0.305) : new THREE.Vector3(0.146, -0.132, 0.365),
+    rFist.wristSocket,
+    isPistolGrip ? new THREE.Vector3(0.115, -0.098, 0.295) : new THREE.Vector3(0.146, -0.132, 0.365),
     isPistolGrip ? new THREE.Vector3(0.245, -0.052, 0.55) : new THREE.Vector3(0.282, -0.065, 0.64),
     false,
     rightIkRoot
   );
   root.add(rightArm);
 
-  // === LEFT ARM ===
+  // === LEFT ARM (Exact Wizard War 3-Joint Closed Fist on ALL Weapons Including Pistols Reload & NEGEV) ===
   const leftArm = new THREE.Group();
   const restLeftPos = new THREE.Vector3(...profile.leftPos);
   const restLeftRot = new THREE.Euler(...(profile.leftRot || [0, 0, 0]));
   leftArm.position.copy(restLeftPos);
   leftArm.rotation.copy(restLeftRot);
 
-  const leftFingers: GlovedDigitRig[] = [];
-  let leftThumb: GlovedDigitRig | null = null;
-  let leftArmIk: FpsArmIkHandle | null = null;
+  const lScale =
+    (isPistolGrip
+      ? 0.75
+      : THREE.MathUtils.clamp(0.74 + (profile.gripWidth - 0.016) * 3.8, 0.74, 0.82)) *
+    resolved.leftScale;
+  const lCurlBias = isPistolGrip ? 0.08 : THREE.MathUtils.clamp(-gripOff.dw * 26, -0.22, 0.26);
+  const lFist = buildWizardWarFist(mats, -1, lScale, lCurlBias, {
+    triggerIndex: false,
+    pitchOffset: isPistolGrip ? -0.04 : 0.0,
+    handTuning: resolved.leftHand,
+  });
+  leftArm.add(lFist.palm);
 
-  if (profile.gripStyle === 'pistol') {
-    // Support hand stays tucked off-screen at rest for clean one-handed pistol stance and enters during reload
-    const lHandCluster = new THREE.Group();
-    lHandCluster.rotation.set(0.04, -0.22, 0.12);
-    buildTacticalPalmBase(lHandCluster, mats, 1, 0.92, 0.94, 0.96);
-
-    const lKnuckle = buildContouredKnuckleShell(mats, 0.048, 0.02);
-    lKnuckle.scale.set(-0.85, 0.92, 0.92);
-    lKnuckle.position.set(-0.015, 0.0, -0.010);
-    lHandCluster.add(lKnuckle);
-
-    const pistolOverlapSpecs = [
-      { y: 0.012, z: -0.016, l1: 0.025, l2: 0.019, l3: 0.013, r: 0.0072, c1: -0.34, c2: -1.06, c3: -0.86 },
-      { y: 0.0005, z: -0.0165, l1: 0.026, l2: 0.019, l3: 0.013, r: 0.0073, c1: -0.36, c2: -1.10, c3: -0.90 },
-      { y: -0.011, z: -0.015, l1: 0.024, l2: 0.018, l3: 0.012, r: 0.0070, c1: -0.36, c2: -1.12, c3: -0.92 },
-      { y: -0.0225, z: -0.0125, l1: 0.020, l2: 0.015, l3: 0.011, r: 0.0066, c1: -0.38, c2: -1.08, c3: -0.88 },
-    ];
-    for (const sp of pistolOverlapSpecs) {
-      const f = buildGlovedDigit(
-        mats,
-        sp.l1,
-        sp.l2,
-        sp.l3,
-        sp.r,
-        sp.c1 + gripOff.leftCurl1Delta,
-        sp.c2 + gripOff.leftCurl2Delta,
-        sp.c3,
-        -0.08,
-        Math.PI / 2
-      );
-      f.group.position.set(0.005 + gripOff.leftFingerX, sp.y, sp.z);
-      lHandCluster.add(f.group);
-      leftFingers.push(f);
-    }
-
-    leftThumb = buildGlovedThumb(mats, 0.026, 0.020, 0.0078, -0.14, -0.30, 0, 0);
-    leftThumb.group.position.set(0.002, 0.019, -0.006);
-    leftThumb.group.rotation.set(-0.03, 0.34, 0.22);
-    lHandCluster.add(leftThumb.group);
-    leftArm.add(lHandCluster);
-
-    const lWristSocket = new THREE.Vector3(0, 0, 0.032).applyQuaternion(lHandCluster.quaternion);
-    leftArmIk = buildFpsArmChain(
-      leftArm,
-      mats,
-      lWristSocket,
-      new THREE.Vector3(-0.21, -0.26, 0.32),
-      new THREE.Vector3(-0.34, -0.18, 0.56),
-      true,
-      leftIkRoot
-    );
+  const leftFingers: GlovedDigitRig[] = lFist.gripFingers;
+  const leftThumb: GlovedDigitRig | null = lFist.thumb;
+  const leftArmIk = buildFpsArmChain(
+    leftArm,
+    mats,
+    lFist.wristSocket,
+    isPistolGrip ? new THREE.Vector3(-0.21, -0.26, 0.32) : new THREE.Vector3(-0.195, -0.124, 0.295),
+    isPistolGrip ? new THREE.Vector3(-0.34, -0.18, 0.56) : new THREE.Vector3(-0.320, -0.075, 0.54),
+    true,
+    leftIkRoot
+  );
+  if (isPistolGrip && !showLeftAlways) {
     leftArm.visible = false;
     leftIkRoot.visible = false;
-  } else if (profile.gripStyle === 'foregrip') {
-    // Unified vertical clenched combat fist with full side wraparound, flush under every forend
-    const isAugPost = cfg.key === 'aug';
-    const lHandCluster = new THREE.Group();
-    lHandCluster.rotation.set(0.14, 0.22, isAugPost ? 0.14 : 0.16);
-    buildTacticalPalmBase(lHandCluster, mats, 1, 0.98, 0.96, 0.98);
-
-    const lKnuckle = buildContouredKnuckleShell(mats, 0.05, 0.021);
-    lKnuckle.scale.x = -1;
-    lKnuckle.position.set(-0.016, 0, -0.011);
-    lHandCluster.add(lKnuckle);
-
-    for (let i = 0; i < 4; i++) {
-      const scale = i === 3 ? 0.84 : i === 2 ? 0.95 : 1;
-      const f = buildGlovedDigit(
-        mats,
-        (isAugPost ? 0.026 : 0.024) * scale,
-        (isAugPost ? 0.020 : 0.0185) * scale,
-        (isAugPost ? 0.014 : 0.013) * scale,
-        0.0075,
-        (isAugPost ? -0.42 : -0.45) + (isAugPost ? 0 : gripOff.leftCurl1Delta * 0.5),
-        (isAugPost ? -1.30 : -1.36) + (isAugPost ? 0 : gripOff.leftCurl2Delta * 0.4),
-        isAugPost ? -1.04 : -1.10,
-        0.18,
-        Math.PI / 2
-      );
-      f.group.position.set(
-        0.006 + (isAugPost ? 0 : gripOff.leftFingerX * 0.5),
-        0.0175 - i * 0.0122,
-        -0.020 + i * 0.0014
-      );
-      lHandCluster.add(f.group);
-      leftFingers.push(f);
-    }
-
-    leftThumb = buildGlovedThumb(
-      mats,
-      isAugPost ? 0.026 : 0.024,
-      isAugPost ? 0.021 : 0.019,
-      0.0082,
-      isAugPost ? -0.26 : -0.28,
-      isAugPost ? -0.84 : -0.92,
-      0,
-      0
-    );
-    leftThumb.group.position.set(isAugPost ? 0.008 : 0.007, isAugPost ? 0.022 : 0.020, -0.007);
-    leftThumb.group.rotation.set(isAugPost ? 0.18 : 0.16, -0.22, Math.PI * (isAugPost ? 0.44 : 0.42));
-    lHandCluster.add(leftThumb.group);
-    leftArm.add(lHandCluster);
-
-    const lWristSocket = new THREE.Vector3(0, 0, 0.032).applyQuaternion(lHandCluster.quaternion);
-    leftArmIk = buildFpsArmChain(
-      leftArm,
-      mats,
-      lWristSocket,
-      new THREE.Vector3(-0.195, -0.124, 0.295),
-      new THREE.Vector3(-0.320, -0.075, 0.54),
-      true,
-      leftIkRoot
-    );
-  } else {
-    // Support hand cups flat beneath the forend with fingers & thumb tucked underneath the edge
-    const isCradle = profile.gripStyle === 'cradle';
-    const lHandCluster = new THREE.Group();
-
-    const wristDir = new THREE.Vector3(-0.62, -0.26, 0.74).normalize();
-    const desiredPalmUp = new THREE.Vector3(isCradle ? 0.22 : 0.30, 0.92, 0.12);
-    const palmX = desiredPalmUp.clone().addScaledVector(wristDir, -desiredPalmUp.dot(wristDir)).normalize();
-    const handY = new THREE.Vector3().crossVectors(wristDir, palmX).normalize();
-    const handMat = new THREE.Matrix4().makeBasis(palmX, handY, wristDir);
-    lHandCluster.quaternion.setFromRotationMatrix(handMat);
-
-    buildTacticalPalmBase(lHandCluster, mats, 1, 0.94, 0.98, 0.98);
-
-    const lKnuckle = buildContouredKnuckleShell(mats, 0.050, 0.021);
-    lKnuckle.scale.x = -1;
-    lKnuckle.position.set(-0.0145, 0.001, -0.011);
-    lHandCluster.add(lKnuckle);
-
-    const c1 = isCradle ? -0.08 : -0.08;
-    const c2 = isCradle ? -0.76 : -0.70;
-    const c3 = isCradle ? -0.68 : -0.62;
-    for (let i = 0; i < 4; i++) {
-      const scale = i === 3 ? 0.80 : i === 2 ? 0.90 : 1;
-      const f = buildGlovedDigit(
-        mats,
-        (isCradle ? 0.024 : 0.025) * scale,
-        0.017 * scale,
-        0.012 * scale,
-        0.0072,
-        c1 - i * 0.015 + gripOff.leftCurl1Delta,
-        c2 - i * 0.01 + gripOff.leftCurl2Delta,
-        c3,
-        0.18,
-        Math.PI / 2
-      );
-      f.group.position.set(0.010 + gripOff.leftFingerX, 0.014 - i * 0.0115, -0.019 + i * 0.0016);
-      lHandCluster.add(f.group);
-      leftFingers.push(f);
-    }
-
-    const isSniper = cfg.category === 'sniper';
-    const isSmg = cfg.category === 'smg';
-    const isNegev = cfg.key === 'negev';
-    // Dedicated SMG thumb pose (MP5 NAVY / UMP45 / P90): tucked smoothly under handguard edge
-    const SMG_THUMB_POSE = {
-      c1: -0.16,
-      c2: -0.38,
-      pos: [0.009, 0.0185, -0.007] as const,
-      rot: [0.05, -0.18, 0.26] as const,
-    };
-    // Unified tucked forend thumb pose for rifles, shotguns & snipers
-    const FOREND_THUMB_POSE = {
-      c1: -0.16,
-      c2: -0.38,
-      pos: [0.009, 0.0185, -0.007] as const,
-      rot: [0.05, -0.18, 0.24] as const,
-    };
-
-    leftThumb = buildGlovedThumb(
-      mats,
-      0.0235,
-      0.0185,
-      0.0080,
-      isSniper ? -0.16 : isSmg ? SMG_THUMB_POSE.c1 : isNegev ? -0.18 : FOREND_THUMB_POSE.c1,
-      isSniper ? -0.40 : isSmg ? SMG_THUMB_POSE.c2 : isNegev ? -0.42 : FOREND_THUMB_POSE.c2,
-      0,
-      0
-    );
-    if (isSniper) {
-      leftThumb.group.position.set(0.009, 0.018, -0.007);
-      leftThumb.group.rotation.set(0.04, -0.18, 0.22);
-    } else if (isSmg) {
-      leftThumb.group.position.set(...SMG_THUMB_POSE.pos);
-      leftThumb.group.rotation.set(...SMG_THUMB_POSE.rot);
-    } else if (isNegev) {
-      leftThumb.group.position.set(0.0095, 0.019, -0.008);
-      leftThumb.group.rotation.set(0.05, -0.18, 0.28);
-    } else {
-      leftThumb.group.position.set(...FOREND_THUMB_POSE.pos);
-      leftThumb.group.rotation.set(...FOREND_THUMB_POSE.rot);
-    }
-    lHandCluster.add(leftThumb.group);
-    leftArm.add(lHandCluster);
-
-    // Connect wrist, wrist reveal, cuff, and continuous sleeve collinearly out of +Z into bottom-left elbow
-    const lWristSocket = new THREE.Vector3(0, 0, 0.032).applyQuaternion(lHandCluster.quaternion);
-    const lElbowPos = new THREE.Vector3(-0.175, -0.118, 0.25);
-    const lShoulderPos = new THREE.Vector3(-0.305, -0.075, 0.5);
-
-    leftArmIk = buildFpsArmChain(leftArm, mats, lWristSocket, lElbowPos, lShoulderPos, true, leftIkRoot);
   }
 
   // Tactile magazine prop inside left palm (visible only during mag pull & fresh mag seat)
@@ -2990,7 +3179,7 @@ export function createFirstPersonArmsRig(cfg: WaveWeaponConfig): FirstPersonArms
     leftArm.position.copy(restLeftPos);
     leftArm.rotation.copy(restLeftRot);
     if (isPistolGrip) {
-      const showLeft = reload > 0.001;
+      const showLeft = showLeftAlways || reload > 0.001;
       leftArm.visible = showLeft;
       leftIkRoot.visible = showLeft;
     }
@@ -3020,14 +3209,14 @@ export function createFirstPersonArmsRig(cfg: WaveWeaponConfig): FirstPersonArms
       leftThumb.p2.rotation.x = leftThumb.restC2 - gripTighten * 0.55;
     }
 
-    // Live clenched-fist squeeze on right hand when firing or sprinting (mirroring Wizard War's torch/staff grip spring)
-    const rightSqueeze = isPistolGrip ? Math.min(0.22, kick * 0.18 + sprint * 0.05) : 0;
+    // Live clenched-fist squeeze on right hand when firing or sprinting across all weapons
+    const rightSqueeze = Math.min(0.18, kick * 0.16 + sprint * 0.04);
     for (const rf of rightGripFingers) {
       rf.p1.rotation.x = rf.restC1 - rightSqueeze * 0.35;
       rf.p2.rotation.x = rf.restC2 - rightSqueeze * 0.85;
       rf.p3.rotation.x = rf.restC3 - rightSqueeze * 0.65;
     }
-    if (isPistolGrip && rThumbRig) {
+    if (rThumbRig) {
       rThumbRig.p1.rotation.x = rThumbRig.restC1 - rightSqueeze * 0.25;
       rThumbRig.p2.rotation.x = rThumbRig.restC2 - rightSqueeze * 0.55;
     }
@@ -3153,6 +3342,23 @@ export function createFirstPersonArmsRig(cfg: WaveWeaponConfig): FirstPersonArms
     if (leftArmIk) updateArmChainIK(leftArmIk);
   };
 
+  const setFingerHighlight: FirstPersonArmsRig['setFingerHighlight'] = (handSide, fingerKey) => {
+    const hl = handSide && fingerKey ? getFingerHighlightMaterials() : null;
+    root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const origMat = obj.userData.origMaterial as THREE.Material | undefined;
+      if (!origMat) return;
+      if (hl && obj.userData.handSide === handSide && obj.userData.fingerKey === fingerKey) {
+        const role = obj.userData.matRole as 'leather' | 'fabric' | 'palm' | undefined;
+        obj.material = role === 'fabric' ? hl.fabric : role === 'palm' ? hl.palm : hl.leather;
+      } else {
+        obj.material = origMat;
+      }
+    });
+  };
+
+  applyAnim({ reload: 0, draw: 0, inspect: 0, kick: 0, sprint: 0 });
+
   return {
     root,
     rightArm,
@@ -3160,6 +3366,7 @@ export function createFirstPersonArmsRig(cfg: WaveWeaponConfig): FirstPersonArms
     restRightPos,
     restLeftPos,
     applyAnim,
+    setFingerHighlight,
   };
 }
 
